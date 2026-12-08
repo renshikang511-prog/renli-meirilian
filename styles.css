@@ -233,6 +233,44 @@ dialog::backdrop { background: #221b3b70; }
 .install-steps li + li { margin-top: 5px; }
 .dialog-content .muted { font-size: .875rem; line-height: 1.6; margin-bottom: 14px; }
 
+.love-note { width: min(400px, calc(100% - 32px)); border-radius: 27px; text-align: center; color: #4f2b3d; }
+.love-note::backdrop { background: #2b1d36a6; }
+.love-note-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 320px;
+  aspect-ratio: 4 / 5;
+  padding: clamp(22px, 7vw, 34px) clamp(17px, 5vw, 28px) 18px;
+  background: linear-gradient(180deg, #fff6ed60, #fff6ed00 48%), #f5cdbb url("./images/love-note.jpg") center / cover;
+}
+.love-note-copy h2 { color: #763f56; font-size: .92rem; font-weight: 650; letter-spacing: .1em; }
+.love-note-copy p {
+  margin: 12px auto 0;
+  max-width: 14em;
+  font-size: clamp(1.2rem, 5.8vw, 1.6rem);
+  font-weight: 600;
+  line-height: 1.5;
+  line-break: strict;
+  white-space: pre-line;
+}
+.love-note-close {
+  min-height: 44px;
+  padding: 8px 25px;
+  border: 1px solid #fff0e5;
+  border-radius: 999px;
+  color: #65354c;
+  background: #fff3eaf7;
+  font-size: .94rem;
+  font-weight: 700;
+  box-shadow: 0 4px 15px #57304730;
+}
+.love-note-close:hover { background: #fff9f5; }
+
+@media (min-height: 360px) {
+  .love-note { max-width: min(400px, 74vh); }
+}
+
 @media (max-width: 360px) {
   .topbar-inner, .shell { padding-right: 14px; padding-left: 14px; }
   .topbar-inner { min-height: 66px; }

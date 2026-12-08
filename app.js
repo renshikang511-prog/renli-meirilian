@@ -7,6 +7,19 @@ import { loadNewPapers, recentSources } from "./recent-papers.js";
 const main = document.querySelector("#main");
 const navigation = document.querySelector("#navigation");
 const installDialog = document.querySelector("#install-dialog");
+const loveNoteDialog = document.querySelector("#love-note");
+const loveNotes = [
+  "今天的题刷完了，\n剩下的时间让我抱抱你。",
+  "我最喜欢的一天，\n是有你在身边的那一天。",
+  "以后每次路过好看的晚霞，\n都想停下来等你一起看。",
+  "你安心去做想做的事，\n累了就来我怀里歇一歇。",
+  "你专心做题的样子很可爱，\n伸懒腰的样子也很可爱。",
+  "想和你慢慢过日子，\n散散步，一起吃早餐。",
+  "有时候没什么新鲜事，\n我也想听听你的声音。",
+  "只要是去见你，\n路上多等几个红灯也愿意。",
+  "今天也想牵你的手，\n陪你从路灯下走到月光里。",
+  "明天的题留给明天，\n今晚的晚安先说给你听。",
+];
 const groups = ["人力资源与社会保险政策", "人力资源管理专业理论", "人力资源管理实务"];
 const letters = "ABCDEFGH";
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" });
@@ -484,6 +497,24 @@ function selectOption(index, button) {
   button.focus({ preventScroll: true });
 }
 
+function completeDailyGoal(record) {
+  if (!record || record.reachedGoal) return;
+  const { answered, total } = todaySummary(record);
+  if (!total || answered < total) return;
+  record.reachedGoal = true;
+  const day = dateKey();
+  if (progress.loveNoteDays.includes(day)) return;
+  const note = loveNotes[progress.loveNoteDays.length % loveNotes.length];
+  progress.loveNoteDays.push(day);
+  return note;
+}
+
+function showLoveNote(note, buttonLabel) {
+  loveNoteDialog.querySelector("#love-note-message").textContent = note;
+  loveNoteDialog.querySelector(".love-note-close").textContent = buttonLabel;
+  loveNoteDialog.showModal();
+}
+
 function submit() {
   const { record, ids, index, mode } = session;
   const question = questions.get(ids[index]);
@@ -499,10 +530,11 @@ function submit() {
   } else if (mode === "review") {
     delete progress.wrong[wrongKey];
   }
-  if (mode === "daily" && todaySummary(record).answered >= todaySummary(record).total) record.reachedGoal = true;
+  const note = mode === "daily" && completeDailyGoal(record);
   persist();
   render();
   main.querySelector("#explanation").focus();
+  if (note) showLoveNote(note, "查看本题解析");
 }
 
 function nextQuestion() {
@@ -519,10 +551,12 @@ function nextQuestion() {
 function setGoal(goal) {
   const record = dailyRecords()[dateKey()];
   progress.goal = goal;
-  if (record && todaySummary(record).answered >= todaySummary(record).total) record.reachedGoal = true;
+  const note = completeDailyGoal(record);
   persist();
   result = null;
   render();
+  main.querySelector(`[data-action="goal"][data-value="${goal}"]`)?.focus({ preventScroll: true });
+  if (note) showLoveNote(note, "收下这句话");
 }
 
 document.addEventListener("change", (event) => {
@@ -608,10 +642,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (!progress) return;
-  if (action === "goal") {
-    setGoal(Number(value));
-    main.querySelector(`[data-action="goal"][data-value="${value}"]`)?.focus({ preventScroll: true });
-  }
+  if (action === "goal") setGoal(Number(value));
   if (action === "truth") {
     progress.truthOnly = !progress.truthOnly;
     persist();
@@ -680,6 +711,7 @@ try {
     truthYear: typeof stored?.truthYear === "string" ? stored.truthYear : "all",
     byYear: stored?.byYear || {},
     wrong: stored?.wrong || {},
+    loveNoteDays: Array.isArray(stored?.loveNoteDays) ? stored.loveNoteDays : [],
     paperRecords: stored?.paperRecords || {},
     updatedAt: stored?.updatedAt || 0,
   };

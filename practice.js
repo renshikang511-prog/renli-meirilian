@@ -4,9 +4,9 @@ export function dateKey(date = new Date()) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-export function completionStreak(days, now = new Date(), additionalDays = {}) {
+export function completionStreak(days, now = new Date(), ...additionalDays) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  const completed = (key) => days[key]?.reachedGoal || additionalDays[key]?.reachedGoal;
+  const completed = (key) => days[key]?.reachedGoal || additionalDays.some((history) => history[key]?.reachedGoal);
   if (!completed(dateKey(date))) date.setDate(date.getDate() - 1);
   let count = 0;
   while (completed(dateKey(date))) {
@@ -22,25 +22,27 @@ function hash(value) {
   return seed >>> 0;
 }
 
-export function makeDailyPlan(questions, key, days) {
+export function makeDailyPlan(questions, key, days, priority) {
+  const rank = priority || (() => 0);
   const previouslyAnswered = new Set(Object.entries(days)
     .filter(([date]) => date < key)
     .flatMap(([, record]) => Object.keys(record.answers)));
   const ordered = [...questions].sort((first, second) =>
     Number(previouslyAnswered.has(first.id)) - Number(previouslyAnswered.has(second.id))
+    || rank(second) - rank(first)
     || hash(key + first.id) - hash(key + second.id));
   const picked = new Set();
   const chapters = new Set();
   const kinds = ["single", "single", "single", "single", "single", "single", "multi", "multi", "case", "case"];
-  return [...kinds, ...kinds].map((kind) => {
-    const candidates = ordered.filter((question) => question.kind === kind && !picked.has(question.id));
-    const next = candidates.find((question) =>
-      !previouslyAnswered.has(question.id) && !chapters.has(question.chapter))
-      || candidates.find((question) => !previouslyAnswered.has(question.id))
-      || candidates.find((question) => !chapters.has(question.chapter))
-      || candidates[0]
-      || ordered.find((question) => !picked.has(question.id));
-    if (!next) throw new Error("题库中的题目不足");
+  return [...kinds, ...kinds].slice(0, ordered.length).map((kind) => {
+    const remaining = ordered.filter((question) => !picked.has(question.id));
+    const newest = remaining[0];
+    const candidates = remaining.filter((question) => question.kind === kind && (!priority
+      || rank(question) === rank(newest) && previouslyAnswered.has(question.id) === previouslyAnswered.has(newest.id)));
+    const first = candidates[0] || newest;
+    const next = candidates.find((question) => rank(question) === rank(first)
+      && previouslyAnswered.has(question.id) === previouslyAnswered.has(first.id)
+      && !chapters.has(question.chapter)) || first;
     picked.add(next.id);
     chapters.add(next.chapter);
     return next.id;

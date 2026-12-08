@@ -1,6 +1,7 @@
 import { completionStreak, dateKey, grade, makeDailyPlan, summary } from "./practice.js";
 import { loadLibrary, loadProgress, saveLibrary, saveProgress } from "./storage.js";
 import { fetchLargeBank, largeBankRevision, makeRecallPool, mergeLibrary, questionSource, sourceLabels } from "./library.js";
+import { examEvidence, questionEvidence } from "./exam-dates.js";
 
 const main = document.querySelector("#main");
 const navigation = document.querySelector("#navigation");
@@ -18,13 +19,40 @@ let offlineReady = false;
 let personalLibrary = { extra: null, papers: {} };
 let merged;
 let recallPool = [];
+let yearPools = new Map();
+let years = [];
+let datedCount = 0;
 let libraryState = "idle";
 let librarySaved = false;
 
 function refreshLibrary() {
   merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers);
   recallPool = makeRecallPool(personalLibrary.extra);
+  const known = [];
+  const unknown = [];
+  yearPools = new Map([["all", recallPool], ["recent", known], ["unknown", unknown]]);
+  const availableYears = new Set();
+  for (const question of recallPool) {
+    const references = evidenceFor(question);
+    (references.length ? known : unknown).push(question);
+    for (const year of new Set(references.map((reference) => reference.year))) {
+      availableYears.add(year);
+      const key = String(year);
+      if (!yearPools.has(key)) yearPools.set(key, []);
+      yearPools.get(key).push(question);
+    }
+  }
+  datedCount = known.length;
+  years = [...availableYears].sort((a, b) => b - a);
   questions = merged.questions;
+}
+
+function evidenceFor(question) {
+  return (questionEvidence[question.id] || []).map((id) => examEvidence[id]);
+}
+
+function lastExamYear(question) {
+  return evidenceFor(question)[0]?.year || 0;
 }
 
 function reconcileWrong() {
@@ -60,11 +88,21 @@ function persist() {
 }
 
 function dailyRecords() {
-  return progress.truthOnly ? progress.truthDays : progress.days;
+  if (!progress.truthOnly) return progress.days;
+  if (progress.truthYear === "all") return progress.truthDays;
+  return progress.byYear[progress.truthYear] ||= {};
+}
+
+function truthPool(filter = progress.truthYear) {
+  return yearPools.get(String(filter)) || [];
+}
+
+function dailyPool() {
+  return progress.truthOnly ? truthPool() : merged.unique;
 }
 
 function dailyAvailable(record) {
-  if (progress.truthOnly && recallPool.length < 20) return false;
+  if (progress.truthOnly && !dailyPool().length) return false;
   return !record || record.ids.slice(0, progress.goal).every((id) => questions.has(id));
 }
 
@@ -72,15 +110,18 @@ function today() {
   const key = dateKey();
   const records = dailyRecords();
   if (!records[key]) {
-    const pool = progress.truthOnly ? recallPool : merged.unique;
-    records[key] = { ids: makeDailyPlan(pool, key, records), answers: {}, draft: [], reachedGoal: false };
+    const priority = progress.truthOnly && progress.truthYear === "recent" ? lastExamYear : undefined;
+    records[key] = { ids: makeDailyPlan(dailyPool(), key, records, priority), answers: {}, draft: [], reachedGoal: false };
     persist();
   }
   return records[key];
 }
 
 function todaySummary(record) {
-  if (!record) return { total: progress.goal, answered: 0, correct: 0 };
+  if (!record) {
+    const available = dailyPool().length;
+    return { total: available ? Math.min(available, progress.goal) : progress.goal, answered: 0, correct: 0 };
+  }
   return summary(record.ids.slice(0, progress.goal), record.answers);
 }
 
@@ -124,7 +165,7 @@ function renderToday() {
   const record = dailyRecords()[dateKey()];
   const stats = todaySummary(record);
   const done = stats.answered >= stats.total;
-  const streak = completionStreak(progress.days, new Date(), progress.truthDays);
+  const streak = completionStreak(progress.days, new Date(), progress.truthDays, ...Object.values(progress.byYear));
   const ready = dailyAvailable(record);
   const amount = Math.round(stats.answered * 100 / stats.total);
   const dailyAction = !ready ? "题库准备中" : done ? "查看今日成绩" : stats.answered ? "继续今日练习" : "开始今日练习";
@@ -154,6 +195,7 @@ function renderToday() {
         <span><strong id="truth-label">只刷真题</strong><small id="truth-hint">${truthHint()}</small></span>
         <span class="switch-track" aria-hidden="true"></span>
       </button>
+      ${progress.truthOnly && recallPool.length ? yearPicker() : ""}
       <button class="primary start" type="button" data-action="start" ${ready ? "" : "disabled"}>${dailyAction}</button>
     </section>
     <section class="today-stats" aria-label="学习记录">
@@ -166,9 +208,28 @@ function renderToday() {
 
 function truthHint() {
   if (!progress.truthOnly) return "开启后只练历年回忆题和机考真题整理";
-  if (recallPool.length) return `${recallPool.length} 道可刷 · 每日进度单独保存`;
+  if (recallPool.length) {
+    const available = truthPool().length;
+    return available < progress.goal ? `当前筛选有 ${available} 道 · 按实际题量练习`
+      : `${available} 道可刷 · 每日进度单独保存`;
+  }
   if (!navigator.onLine || libraryState === "unavailable") return "联网后自动载入真题";
   return "正在自动载入真题…";
+}
+
+function yearPicker() {
+  const options = [
+    ["all", `全部年份（${recallPool.length} 道）`],
+    ["recent", `近年优先（${datedCount} 道已核实）`],
+    ...years.map((year) => [String(year), `${year} 年（${truthPool(year).length} 道）`]),
+    ["unknown", `年份待核实（${recallPool.length - datedCount} 道）`],
+  ];
+  return `<div class="year-filter"><label for="exam-year-filter">考试年份</label>
+    <span class="select-wrap"><select id="exam-year-filter">${options.map(([value, label]) =>
+      `<option value="${value}"${progress.truthYear === value ? " selected" : ""}>${label}</option>`).join("")}
+    </select></span>
+    ${progress.truthYear === "recent" ? '<p class="muted">按已核实的年份从近到远抽题。</p>' : ""}
+  </div>`;
 }
 
 function renderWrong() {
@@ -225,6 +286,7 @@ function renderBank() {
     <details class="sources"><summary>题库说明与出处</summary>
       <p>内置题目来自 Alune 的 2026 版人力实务学习站，包含 ${bank.origins["syllabus-original"]} 道大纲自编题和 ${bank.origins["past-exam-adapted"]} 道回忆题改编练习。案例按每道子题计数。</p>
       <p>历年回忆真题和机考真题整理按补充题库的资料分类标注，年份以原资料为准。</p>
+      ${recallPool.length ? `<p>${datedCount} 道真题可与带年份的公开回忆资料逐题对照，匹配到的年份和场次显示在题面。</p>` : ""}
       <p><a href="https://github.com/alune1212/intermediate-economist-hr/tree/${bank.sourceCommit}/data/quizzes" target="_blank" rel="noopener">GitHub 原题库</a> · <a href="./LICENSE-Alune.txt" target="_blank" rel="noopener">MIT 许可</a> · <a href="https://www.cpta.com.cn/notice/2205.html" target="_blank" rel="noopener">中国人事考试网考纲公告</a></p>
       ${personalLibrary.extra ? `<p>补充资料原有 ${personalLibrary.extra.sourceCount} 题。去重 ${merged.stats.exact + merged.stats.near} 题，答案冲突 ${merged.stats.conflicts} 题，资料不完整 ${Object.values(personalLibrary.extra.incomplete).reduce((total, count) => total + count, 0)} 题。</p>` : ""}
       <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/data/sources.json" target="_blank" rel="noopener">补充题库分类</a> · <a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a></p>
@@ -274,6 +336,20 @@ function questionPictures(urls) {
     `<img class="question-picture" src="${escapeHtml(url)}" alt="原卷配图" referrerpolicy="no-referrer">`).join("");
 }
 
+function examLabel({ year, session, date }) {
+  return session ? `${year} 年 · ${session}`
+    : `${year} 年 · ${date ? date + "，" : ""}场次待核实`;
+}
+
+function examBadges(question) {
+  const source = questionSource(question);
+  if (source !== "recall" && source !== "computer") return "";
+  const references = evidenceFor(question);
+  return `<div class="exam-dates" aria-label="考试年份与场次">${references.length
+    ? references.map((reference) => `<span class="badge exam-date" data-year="${reference.year}">见于 ${examLabel(reference)}</span>`).join("")
+    : '<span class="badge exam-date">年份与场次待核实</span>'}</div>`;
+}
+
 function renderQuestion() {
   const { mode, title, ids, index, record } = session;
   const question = questions.get(ids[index]);
@@ -293,6 +369,7 @@ function renderQuestion() {
         <span class="badge source-tag" data-source="${source}">${sourceLabels[source]}</span>
         <span>${escapeHtml(chapterName(question))}</span>
       </div>
+      ${examBadges(question)}
       ${question.scenario || question.scenarioImages?.length ? `<div class="scenario"><strong>案例材料</strong><p>${escapeHtml(question.scenario)}</p>${questionPictures(question.scenarioImages)}</div>` : ""}
       <h1 tabindex="-1" class="question-title" id="question-title">${stem}</h1>
       ${questionPictures(question.images)}
@@ -319,12 +396,15 @@ function renderQuestion() {
 
 function renderExplanation(question, outcome, mode) {
   const answer = question.answer.map((i) => letters[i]).join("、");
+  const references = evidenceFor(question);
   return `
     <section class="explanation ${outcome.correct ? "explanation-correct" : "explanation-incorrect"}" id="explanation" tabindex="-1" aria-labelledby="explanation-title">
       <div class="explanation-header"><h2 id="explanation-title">${outcome.correct ? "答对啦" : "这题再复习一下"}</h2><strong>正确答案 ${answer}</strong></div>
       <p>${escapeHtml(question.explain)}</p>
       ${questionPictures(question.explanationImages)}
       ${question.basis ? `<p class="question-basis">依据 · ${escapeHtml(question.basis)}</p>` : ""}
+      ${references.length ? `<p class="question-basis date-references">年份对照 ${references.map((reference) =>
+        `<a href="${escapeHtml(reference.url)}" target="_blank" rel="noopener">${examLabel(reference)}（${escapeHtml(reference.publisher)}）</a>`).join(" · ")}</p>` : ""}
       <p class="question-basis">题源 · ${sourceLabels[questionSource(question)]}${mode === "review" && outcome.correct ? " · 已从错题本移出" : !outcome.correct ? " · 已收录到错题本" : ""}</p>
     </section>`;
 }
@@ -337,7 +417,8 @@ function renderResult() {
       <p>答对 <strong>${correct}</strong> / ${total} 题</p>
       <div class="result-score"><strong>${Math.round(correct * 100 / answered)}%</strong><span>正确率</span></div>
       <button class="primary" type="button" data-action="${mode === "daily" ? "home" : "exit-result"}">返回${mode === "daily" ? "首页" : mode === "review" ? "错题本" : "题库"}</button>
-      ${mode === "daily" && total === 10 ? '<button class="secondary" type="button" data-action="extend">再练 10 题</button>' : ""}
+      ${mode === "daily" && total === 10 && dailyRecords()[dateKey()]?.ids.length > 10
+        ? `<button class="secondary" type="button" data-action="extend">再练 ${dailyRecords()[dateKey()].ids.length - 10} 题</button>` : ""}
     </div>`;
 }
 
@@ -374,7 +455,7 @@ function submit() {
   } else if (mode === "review") {
     delete progress.wrong[wrongKey];
   }
-  if (mode === "daily" && todaySummary(record).answered >= progress.goal) record.reachedGoal = true;
+  if (mode === "daily" && todaySummary(record).answered >= todaySummary(record).total) record.reachedGoal = true;
   persist();
   render();
   main.querySelector("#explanation").focus();
@@ -394,11 +475,19 @@ function nextQuestion() {
 function setGoal(goal) {
   const record = dailyRecords()[dateKey()];
   progress.goal = goal;
-  if (record && todaySummary(record).answered >= goal) record.reachedGoal = true;
+  if (record && todaySummary(record).answered >= todaySummary(record).total) record.reachedGoal = true;
   persist();
   result = null;
   render();
 }
+
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "exam-year-filter" || !progress) return;
+  progress.truthYear = event.target.value;
+  persist();
+  render();
+  main.querySelector("#exam-year-filter")?.focus({ preventScroll: true });
+});
 
 async function loadSupplement() {
   if (!progress || personalLibrary.extra || libraryState === "loading") return;
@@ -503,6 +592,8 @@ try {
     days: stored?.days || {},
     truthOnly: stored?.truthOnly === true,
     truthDays: stored?.truthDays || {},
+    truthYear: typeof stored?.truthYear === "string" ? stored.truthYear : "all",
+    byYear: stored?.byYear || {},
     wrong: stored?.wrong || {},
     paperRecords: stored?.paperRecords || {},
     updatedAt: stored?.updatedAt || 0,

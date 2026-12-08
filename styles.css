@@ -108,6 +108,13 @@ small { font-size: .875rem; }
 .switch-track::before { content: ""; position: absolute; width: 19px; height: 19px; left: 3px; top: 3px; background: white; border-radius: 50%; }
 .truth-toggle[aria-checked="true"] .switch-track { background: var(--violet); }
 .truth-toggle[aria-checked="true"] .switch-track::before { transform: translateX(17px); }
+.year-filter { display: grid; grid-template-columns: minmax(65px, auto) minmax(0, 1fr); gap: 5px 9px; align-items: center; margin-top: 9px; }
+.year-filter label { font-size: .875rem; font-weight: 700; }
+.year-filter p { grid-column: 2; font-size: .875rem; }
+.select-wrap { position: relative; min-width: 0; }
+.select-wrap::after { content: ""; position: absolute; pointer-events: none; right: 15px; top: 17px; width: 8px; height: 8px; border: solid #674b8a; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.year-filter select { width: 100%; appearance: none; min-height: 44px; border: 1px solid var(--stroke); border-radius: 12px; padding: 8px 32px 8px 11px; background: var(--surface); color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.year-filter select:focus-visible { outline: 3px solid #7651e1; outline-offset: 2px; }
 .radio-dot { position: absolute; right: 13px; top: 14px; width: 17px; height: 17px; border: 1.5px solid #a6a2ba; border-radius: 100%; }
 .goal[aria-pressed="true"] .radio-dot { border: 5px solid var(--violet); }
 .primary, .secondary { display: block; min-height: 51px; text-align: center; padding: 11px 14px; border-radius: 15px; border: 1px solid transparent; width: 100%; font-weight: 750; line-height: 1.4; }
@@ -159,6 +166,10 @@ small { font-size: .875rem; }
 .source-tag[data-source="adapted"] { color: #7d512c; background: #fff0da; }
 .source-tag[data-source="original"] { color: #563ab0; background: #f1ebff; }
 .source-tag[data-source="practice"], .source-tag[data-source="unknown"] { color: #4a526c; background: #eef0f7; }
+.exam-dates { display: flex; flex-wrap: wrap; gap: 5px; margin: -3px 0 10px; }
+.exam-date { color: #4a526c; background: #eef0f7; }
+.exam-date[data-year] { color: #35577a; background: #eaf3ff; }
+.date-references a { display: inline-block; }
 .bank-group { margin-top: 22px; }
 .bank-group h2, .bank-group p { margin-bottom: 9px; }
 .bank-group .muted { font-size: .875rem; }

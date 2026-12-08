@@ -1,6 +1,6 @@
 import { completionStreak, dateKey, grade, makeDailyPlan, summary } from "./practice.js";
 import { loadLibrary, loadProgress, saveLibrary, saveProgress } from "./storage.js";
-import { fetchLargeBank, largeBankRevision, mergeLibrary } from "./library.js";
+import { fetchLargeBank, largeBankRevision, makeRecallPool, mergeLibrary, questionSource, sourceLabels } from "./library.js";
 
 const main = document.querySelector("#main");
 const navigation = document.querySelector("#navigation");
@@ -17,11 +17,13 @@ let storageError = false;
 let offlineReady = false;
 let personalLibrary = { extra: null, papers: {} };
 let merged;
+let recallPool = [];
 let libraryState = "idle";
 let librarySaved = false;
 
 function refreshLibrary() {
   merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers);
+  recallPool = makeRecallPool(personalLibrary.extra);
   questions = merged.questions;
 }
 
@@ -57,13 +59,24 @@ function persist() {
   });
 }
 
+function dailyRecords() {
+  return progress.truthOnly ? progress.truthDays : progress.days;
+}
+
+function dailyAvailable(record) {
+  if (progress.truthOnly && recallPool.length < 20) return false;
+  return !record || record.ids.slice(0, progress.goal).every((id) => questions.has(id));
+}
+
 function today() {
   const key = dateKey();
-  if (!progress.days[key]) {
-    progress.days[key] = { ids: makeDailyPlan(merged.unique, key, progress.days), answers: {}, draft: [], reachedGoal: false };
+  const records = dailyRecords();
+  if (!records[key]) {
+    const pool = progress.truthOnly ? recallPool : merged.unique;
+    records[key] = { ids: makeDailyPlan(pool, key, records), answers: {}, draft: [], reachedGoal: false };
     persist();
   }
-  return progress.days[key];
+  return records[key];
 }
 
 function todaySummary(record) {
@@ -108,12 +121,13 @@ function render(focus = false) {
 }
 
 function renderToday() {
-  const record = progress.days[dateKey()];
+  const record = dailyRecords()[dateKey()];
   const stats = todaySummary(record);
   const done = stats.answered >= stats.total;
-  const streak = completionStreak(progress.days);
+  const streak = completionStreak(progress.days, new Date(), progress.truthDays);
+  const ready = dailyAvailable(record);
   const amount = Math.round(stats.answered * 100 / stats.total);
-  const dailyAction = done ? "查看今日成绩" : stats.answered ? "继续今日练习" : "开始今日练习";
+  const dailyAction = !ready ? "题库准备中" : done ? "查看今日成绩" : stats.answered ? "继续今日练习" : "开始今日练习";
   return `
     <div class="page-heading"><p class="date">${escapeHtml(dateFormat.format(new Date()))}</p><h1 tabindex="-1">今日练习</h1></div>
     <section class="hero" aria-label="今日进度">
@@ -135,7 +149,12 @@ function renderToday() {
             <span class="goal-caption">${goal === 10 ? "轻松一练" : "多练一组"}</span>
           </button>`).join("")}
       </div>
-      <button class="primary start" type="button" data-action="start">${dailyAction}</button>
+      <button class="truth-toggle" type="button" role="switch" aria-checked="${progress.truthOnly}"
+        aria-labelledby="truth-label" aria-describedby="truth-hint" data-action="truth">
+        <span><strong id="truth-label">只刷真题</strong><small id="truth-hint">${truthHint()}</small></span>
+        <span class="switch-track" aria-hidden="true"></span>
+      </button>
+      <button class="primary start" type="button" data-action="start" ${ready ? "" : "disabled"}>${dailyAction}</button>
     </section>
     <section class="today-stats" aria-label="学习记录">
       <div><span class="stat-symbol violet" aria-hidden="true">✦</span><strong>${streak} 天</strong><span>连续练习</span></div>
@@ -143,6 +162,13 @@ function renderToday() {
       <div><span class="stat-symbol peach" aria-hidden="true">◇</span><strong>${Object.keys(progress.wrong).length} 题</strong><span>待复习错题</span></div>
     </section>
     <p class="storage-status muted">${storageMessage()}</p>`;
+}
+
+function truthHint() {
+  if (!progress.truthOnly) return "开启后只练历年回忆题和机考真题整理";
+  if (recallPool.length) return `${recallPool.length} 道可刷 · 每日进度单独保存`;
+  if (!navigator.onLine || libraryState === "unavailable") return "联网后自动载入真题";
+  return "正在自动载入真题…";
 }
 
 function renderWrong() {
@@ -154,7 +180,7 @@ function renderWrong() {
       <div class="rows">${wrong.map(([id, detail]) => {
         const question = questions.get(id);
         return `<button type="button" class="row wrong-row" data-action="review" data-value="${escapeHtml(id)}">
-          <span><strong>${escapeHtml(question.stem)}</strong><small>${escapeHtml(chapterName(question))}</small></span>
+          <span><strong>${escapeHtml(question.stem)}</strong><small>${sourceLabels[questionSource(question)]} · ${escapeHtml(chapterName(question))}</small></span>
           <span class="badge pale">${detail.count} 次答错</span>
         </button>`;
       }).join("")}</div>` : `
@@ -165,9 +191,12 @@ function renderWrong() {
 function renderBank() {
   const counts = { single: 0, multi: 0, case: 0 };
   const chapterCounts = new Map();
+  const sourceCounts = new Map();
   for (const question of merged.unique) {
     counts[question.kind] += 1;
-    if (!question.paper) chapterCounts.set(question.chapter, (chapterCounts.get(question.chapter) || 0) + 1);
+    chapterCounts.set(question.chapter, (chapterCounts.get(question.chapter) || 0) + 1);
+    const source = questionSource(question);
+    sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
   }
   return `
     <div class="page-heading"><h1 tabindex="-1">人力实务题库</h1><p class="muted">2026 版大纲 · ${bank.chapters.length} 章 · ${merged.unique.length} 道题</p></div>
@@ -177,6 +206,10 @@ function renderBank() {
       <div><strong>${counts.case}</strong><span>案例子题</span></div>
     </div>
     ${libraryNotice()}
+    <div class="source-overview" aria-label="题目来源">
+      ${Object.entries(sourceLabels).filter(([source]) => sourceCounts.has(source)).map(([source, label]) => `
+        <span class="badge source-tag" data-source="${source}">${label} ${sourceCounts.get(source)}</span>`).join("")}
+    </div>
     ${groups.map((title, index) => `
       <section class="bank-group"><h2>${title}</h2><div class="rows">
         ${bank.chapters.filter((chapter) => chapter.group === index).map((chapter) =>
@@ -191,9 +224,10 @@ function renderBank() {
     </div></section>` : ""}
     <details class="sources"><summary>题库说明与出处</summary>
       <p>内置题目来自 Alune 的 2026 版人力实务学习站，包含 ${bank.origins["syllabus-original"]} 道大纲自编题和 ${bank.origins["past-exam-adapted"]} 道回忆题改编练习。案例按每道子题计数。</p>
+      <p>历年回忆真题和机考真题整理按补充题库的资料分类标注，年份以原资料为准。</p>
       <p><a href="https://github.com/alune1212/intermediate-economist-hr/tree/${bank.sourceCommit}/data/quizzes" target="_blank" rel="noopener">GitHub 原题库</a> · <a href="./LICENSE-Alune.txt" target="_blank" rel="noopener">MIT 许可</a> · <a href="https://www.cpta.com.cn/notice/2205.html" target="_blank" rel="noopener">中国人事考试网考纲公告</a></p>
       ${personalLibrary.extra ? `<p>补充资料原有 ${personalLibrary.extra.sourceCount} 题。去重 ${merged.stats.exact + merged.stats.near} 题，答案冲突 ${merged.stats.conflicts} 题，资料不完整 ${Object.values(personalLibrary.extra.incomplete).reduce((total, count) => total + count, 0)} 题。</p>` : ""}
-      <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a> · <a href="https://linzw0801.github.io/jingjishi-tiku/" target="_blank" rel="noopener">2023–2024 年历年题</a></p>
+      <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/data/sources.json" target="_blank" rel="noopener">补充题库分类</a> · <a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a></p>
     </details>`;
 }
 
@@ -216,13 +250,14 @@ function wrongIds() {
 }
 
 function startDaily() {
+  if (!dailyAvailable(dailyRecords()[dateKey()])) return;
   const record = today();
   const ids = record.ids.slice(0, progress.goal);
   const next = ids.findIndex((id) => !record.answers[id]);
   if (next < 0) {
     result = { mode: "daily", ...summary(ids, record.answers) };
   } else {
-    session = { mode: "daily", title: "今日练习", ids, index: next, record };
+    session = { mode: "daily", title: progress.truthOnly ? "今日真题" : "今日练习", ids, index: next, record };
   }
   render(true);
 }
@@ -246,6 +281,7 @@ function renderQuestion() {
   const selected = outcome?.chosen || record.draft;
   const type = question.kind === "case" ? "案例分析" : question.kind === "multi" ? "多选题" : "单选题";
   const stem = escapeHtml(question.stem);
+  const source = questionSource(question);
   return `
     <div class="practice-top">
       <button type="button" class="back-button" data-action="exit">返回</button>
@@ -253,7 +289,10 @@ function renderQuestion() {
     </div>
     <progress class="quiz-progress" value="${index + Number(Boolean(outcome))}" max="${ids.length}" aria-label="练习进度"></progress>
     <article class="question">
-      <div class="question-tags"><span class="badge">${type}</span><span>${escapeHtml(chapterName(question))}</span></div>
+      <div class="question-tags"><span class="badge">${type}</span>
+        <span class="badge source-tag" data-source="${source}">${sourceLabels[source]}</span>
+        <span>${escapeHtml(chapterName(question))}</span>
+      </div>
       ${question.scenario || question.scenarioImages?.length ? `<div class="scenario"><strong>案例材料</strong><p>${escapeHtml(question.scenario)}</p>${questionPictures(question.scenarioImages)}</div>` : ""}
       <h1 tabindex="-1" class="question-title" id="question-title">${stem}</h1>
       ${questionPictures(question.images)}
@@ -286,7 +325,7 @@ function renderExplanation(question, outcome, mode) {
       <p>${escapeHtml(question.explain)}</p>
       ${questionPictures(question.explanationImages)}
       ${question.basis ? `<p class="question-basis">依据 · ${escapeHtml(question.basis)}</p>` : ""}
-      <p class="question-basis">${question.origin === "exam-2026" ? "2026 年真题回忆卷 · 233 网校" : question.origin === "extra-github" ? "GitHub 补充题库" : question.origin === "past-exam-adapted" ? "回忆题改编练习" : "2026 大纲自编题"}${mode === "review" && outcome.correct ? " · 已从错题本移出" : !outcome.correct ? " · 已收录到错题本" : ""}</p>
+      <p class="question-basis">题源 · ${sourceLabels[questionSource(question)]}${mode === "review" && outcome.correct ? " · 已从错题本移出" : !outcome.correct ? " · 已收录到错题本" : ""}</p>
     </section>`;
 }
 
@@ -353,7 +392,7 @@ function nextQuestion() {
 }
 
 function setGoal(goal) {
-  const record = progress.days[dateKey()];
+  const record = dailyRecords()[dateKey()];
   progress.goal = goal;
   if (record && todaySummary(record).answered >= goal) record.reachedGoal = true;
   persist();
@@ -400,6 +439,12 @@ document.addEventListener("click", (event) => {
   if (action === "goal") {
     setGoal(Number(value));
     main.querySelector(`[data-action="goal"][data-value="${value}"]`)?.focus({ preventScroll: true });
+  }
+  if (action === "truth") {
+    progress.truthOnly = !progress.truthOnly;
+    persist();
+    render();
+    main.querySelector('[data-action="truth"]')?.focus({ preventScroll: true });
   }
   if (action === "start") startDaily();
   if (action === "home") go("today");
@@ -456,6 +501,8 @@ try {
   progress = {
     goal: stored?.goal === 20 ? 20 : 10,
     days: stored?.days || {},
+    truthOnly: stored?.truthOnly === true,
+    truthDays: stored?.truthDays || {},
     wrong: stored?.wrong || {},
     paperRecords: stored?.paperRecords || {},
     updatedAt: stored?.updatedAt || 0,

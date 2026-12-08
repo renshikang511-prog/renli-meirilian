@@ -4,9 +4,9 @@ export function dateKey(date = new Date()) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-export function completionStreak(days, now = new Date()) {
+export function completionStreak(days, now = new Date(), additionalDays = {}) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  const completed = (key) => days[key]?.reachedGoal;
+  const completed = (key) => days[key]?.reachedGoal || additionalDays[key]?.reachedGoal;
   if (!completed(dateKey(date))) date.setDate(date.getDate() - 1);
   let count = 0;
   while (completed(dateKey(date))) {

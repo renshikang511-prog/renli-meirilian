@@ -9,6 +9,31 @@ const oldChapters = [0, 7, 8, 9, 13, 14, 15, 16, 17, 18, 19, 10, 11, 12, 1, 2, 3
 const kinds = { "单选题": "single", "多选题": "multi", "案例题": "case" };
 const letters = "ABCDEFGH";
 const separator = "\u0001";
+const legacyExamDocs = new Set(Array.from({ length: 19 }, (_, index) => `doc${index + 19}`));
+const computerExamDocs = new Set(["doc38", "doc39", "doc40"]);
+const chapterPracticeDocs = new Set(Array.from({ length: 19 }, (_, index) => `doc${String(index).padStart(2, "0")}`));
+
+export const sourceLabels = {
+  recall: "历年回忆真题",
+  computer: "机考真题整理",
+  adapted: "改编题",
+  original: "自编题",
+  practice: "章节精练",
+  unknown: "其他练习",
+};
+
+// The document IDs below are scoped to the pinned version of data/sources.json.
+// Resolve them from existing IDs so an already-saved library works offline.
+export function questionSource(question) {
+  if (question.origin === "past-exam-adapted") return "adapted";
+  if (question.origin === "syllabus-original") return "original";
+  if (question.origin === "exam-2026") return "recall";
+  const document = question.id.match(/^extra-(doc\d+)-q\d+$/)?.[1];
+  if (legacyExamDocs.has(document)) return "recall";
+  if (computerExamDocs.has(document)) return "computer";
+  if (chapterPracticeDocs.has(document)) return "practice";
+  return "unknown";
+}
 
 export function convertLargeBank(items) {
   if (!Array.isArray(items)) throw new Error("请选择原仓库的 questions.json 文件。");
@@ -119,6 +144,16 @@ export function mergeLibrary(base, extra, papers) {
     for (const question of papers[key]?.questions || []) add(question, "paper");
   }
   return { questions, unique, aliases, stats };
+}
+
+export function makeRecallPool(extra) {
+  const questions = (extra?.questions || []).filter((question) => {
+    const source = questionSource(question);
+    return source === "recall" || source === "computer";
+  });
+  // Deduplicate among eligible sources so an equivalent adapted question in the
+  // mixed pool cannot hide its recall-source counterpart.
+  return mergeLibrary([], { questions }, {}).unique;
 }
 
 export async function fetchLargeBank() {

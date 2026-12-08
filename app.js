@@ -1,7 +1,8 @@
 import { completionStreak, dateKey, grade, makeDailyPlan, summary } from "./practice.js";
-import { loadLibrary, loadProgress, saveLibrary, saveProgress } from "./storage.js";
-import { fetchLargeBank, largeBankRevision, makeRecallPool, mergeLibrary, questionSource, sourceLabels } from "./library.js";
+import { loadLibrary, loadProgress, loadRecentPapers, saveLibrary, saveProgress, saveRecentPaper } from "./storage.js";
+import { fetchLargeBank, largeBankRevision, mergeRecallPool, mergeLibrary, questionSource, sourceLabels } from "./library.js";
 import { examEvidence, questionEvidence } from "./exam-dates.js";
+import { loadNewPapers, recentSources } from "./recent-papers.js";
 
 const main = document.querySelector("#main");
 const navigation = document.querySelector("#navigation");
@@ -24,10 +25,20 @@ let years = [];
 let datedCount = 0;
 let libraryState = "idle";
 let librarySaved = false;
+let recentPapers = {};
+let recentLoading = false;
+let recentSaved = true;
+let aggregateEvidence = new Map();
+const recentReferences = new Map(recentSources.map((source) => [source.id, source]));
 
 function refreshLibrary() {
-  merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers);
-  recallPool = makeRecallPool(personalLibrary.extra);
+  const recent = Object.values(recentPapers).flat();
+  merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers, recent);
+  const recall = mergeRecallPool(personalLibrary.extra, recent);
+  recallPool = recall.unique;
+  aggregateEvidence = new Map();
+  gatherEvidence(merged);
+  gatherEvidence(recall);
   const known = [];
   const unknown = [];
   yearPools = new Map([["all", recallPool], ["recent", known], ["unknown", unknown]]);
@@ -48,7 +59,30 @@ function refreshLibrary() {
 }
 
 function evidenceFor(question) {
-  return (questionEvidence[question.id] || []).map((id) => examEvidence[id]);
+  return aggregateEvidence.get(question.id) || [];
+}
+
+function gatherEvidence(library) {
+  function setEvidence(id, items) {
+    const list = [...(aggregateEvidence.get(id) || []), ...items];
+    const specific = new Set(list.filter(({ session }) => session).map(({ year }) => year));
+    const unique = new Map();
+    for (const item of list) {
+      if (!item.session && specific.has(item.year)) continue;
+      const key = [item.year, item.date, item.session].join("|");
+      if (!unique.has(key)) unique.set(key, item);
+    }
+    aggregateEvidence.set(id, [...unique.values()].sort((first, second) => second.year - first.year));
+  }
+  for (const [id, question] of library.questions) {
+    const matched = (questionEvidence[id] || []).map((tag) => examEvidence[tag]);
+    const direct = recentReferences.get(question.sourceId);
+    if (direct) matched.unshift(direct);
+    if (!matched.length) continue;
+    setEvidence(id, matched);
+    const canonical = library.aliases.get(id);
+    if (canonical && canonical !== id) setEvidence(canonical, matched);
+  }
 }
 
 function lastExamYear(question) {
@@ -128,7 +162,7 @@ function todaySummary(record) {
 function storageMessage() {
   if (storageError) return "当前浏览器无法保存进度。";
   if (!offlineReady) return "进度保存在本机";
-  return librarySaved ? "题库已可离线使用 · 进度保存在本机"
+  return librarySaved && recentSaved ? "题库已可离线使用 · 进度保存在本机"
     : "基础题库已可离线使用 · 进度保存在本机";
 }
 
@@ -140,6 +174,7 @@ function page() {
 function go(tab) {
   session = null;
   result = null;
+  extendYearPlans();
   if (page() === tab) render(true);
   else location.hash = tab;
 }
@@ -267,6 +302,7 @@ function renderBank() {
       <div><strong>${counts.case}</strong><span>案例子题</span></div>
     </div>
     ${libraryNotice()}
+    ${recentNotice()}
     <div class="source-overview" aria-label="题目来源">
       ${Object.entries(sourceLabels).filter(([source]) => sourceCounts.has(source)).map(([source, label]) => `
         <span class="badge source-tag" data-source="${source}">${label} ${sourceCounts.get(source)}</span>`).join("")}
@@ -285,12 +321,19 @@ function renderBank() {
     </div></section>` : ""}
     <details class="sources"><summary>题库说明与出处</summary>
       <p>内置题目来自 Alune 的 2026 版人力实务学习站，包含 ${bank.origins["syllabus-original"]} 道大纲自编题和 ${bank.origins["past-exam-adapted"]} 道回忆题改编练习。案例按每道子题计数。</p>
-      <p>历年回忆真题和机考真题整理按补充题库的资料分类标注，年份以原资料为准。</p>
-      ${recallPool.length ? `<p>${datedCount} 道真题可与带年份的公开回忆资料逐题对照，匹配到的年份和场次显示在题面。</p>` : ""}
+      <p>历年回忆真题和机考真题整理按原资料标注。近年分场卷自动从题源读取并保存在当前设备。</p>
+      ${recallPool.length ? `<p>${datedCount} 道真题有已核实的年份，已确认的场次也显示在题面。</p>` : ""}
       <p><a href="https://github.com/alune1212/intermediate-economist-hr/tree/${bank.sourceCommit}/data/quizzes" target="_blank" rel="noopener">GitHub 原题库</a> · <a href="./LICENSE-Alune.txt" target="_blank" rel="noopener">MIT 许可</a> · <a href="https://www.cpta.com.cn/notice/2205.html" target="_blank" rel="noopener">中国人事考试网考纲公告</a></p>
       ${personalLibrary.extra ? `<p>补充资料原有 ${personalLibrary.extra.sourceCount} 题。去重 ${merged.stats.exact + merged.stats.near} 题，答案冲突 ${merged.stats.conflicts} 题，资料不完整 ${Object.values(personalLibrary.extra.incomplete).reduce((total, count) => total + count, 0)} 题。</p>` : ""}
       <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/data/sources.json" target="_blank" rel="noopener">补充题库分类</a> · <a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a></p>
     </details>`;
+}
+
+function recentNotice() {
+  if (recentLoading) return '<p class="bank-status muted" role="status">正在自动更新近年分场回忆题…</p>';
+  const loaded = Object.keys(recentPapers).length;
+  if (!loaded) return '<p class="bank-status muted">近年分场回忆题会在联网后自动加载。</p>';
+  return `<p class="bank-status muted">已载入 ${loaded} 个近年场次${recentSaved ? " · 可离线刷题" : ""}</p>`;
 }
 
 function libraryNotice() {
@@ -312,6 +355,7 @@ function wrongIds() {
 }
 
 function startDaily() {
+  extendYearPlans();
   if (!dailyAvailable(dailyRecords()[dateKey()])) return;
   const record = today();
   const ids = record.ids.slice(0, progress.goal);
@@ -515,6 +559,45 @@ async function loadSupplement() {
   }
 }
 
+function extendYearPlans() {
+  if (!progress || session || result) return;
+  let changed = false;
+  const key = dateKey();
+  for (const [filter, history] of Object.entries(progress.byYear)) {
+    const record = history[key];
+    if (!record || record.ids.length >= 20) continue;
+    const previous = new Set(record.ids);
+    const available = truthPool(filter).filter((question) => !previous.has(question.id));
+    if (!available.length) continue;
+    const priority = filter === "recent" ? lastExamYear : undefined;
+    const rest = makeDailyPlan(available, key, history, priority);
+    record.ids.push(...rest.slice(0, 20 - record.ids.length));
+    changed = true;
+  }
+  if (changed) persist();
+}
+
+async function loadRecent() {
+  if (!progress || !navigator.onLine || recentLoading
+    || recentSources.every((source) => recentPapers[source.id])) return;
+  recentLoading = true;
+  if (page() === "bank" && !session && !result) render();
+  try {
+    await loadNewPapers(recentPapers, async (source, questions) => {
+      const saved = await saveRecentPaper(source.id, questions).then(() => true, () => false);
+      recentSaved &&= saved;
+      recentPapers[source.id] = questions;
+      refreshLibrary();
+      reconcileWrong();
+      extendYearPlans();
+      if (!session && !result) render();
+    });
+  } finally {
+    recentLoading = false;
+    if (!session && !result) render();
+  }
+}
+
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
@@ -563,8 +646,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !progress) return;
   if (!session && !result && page() === "today") render();
   void loadSupplement();
+  void loadRecent();
 });
-window.addEventListener("online", () => { void loadSupplement(); });
+window.addEventListener("online", () => { void loadSupplement(); void loadRecent(); });
 
 if (standalone) document.querySelector(".install-button").hidden = true;
 if ("serviceWorker" in navigator) {
@@ -577,13 +661,14 @@ if ("serviceWorker" in navigator) {
 }
 
 try {
-  const [response, stored, savedLibrary] = await Promise.all([
-    fetch("./bank.json"), loadProgress(), loadLibrary().catch(() => null),
+  const [response, stored, savedLibrary, savedRecent] = await Promise.all([
+    fetch("./bank.json"), loadProgress(), loadLibrary().catch(() => null), loadRecentPapers().catch(() => null),
   ]);
   if (!response.ok) throw new Error("题库加载失败");
   bank = await response.json();
   chapters = new Map(bank.chapters.map((chapter) => [chapter.id, chapter]));
   if (savedLibrary) personalLibrary = savedLibrary;
+  if (savedRecent) recentPapers = savedRecent;
   librarySaved = Boolean(personalLibrary.extra);
   if (!navigator.onLine) libraryState = "offline";
   refreshLibrary();
@@ -601,6 +686,7 @@ try {
   reconcileWrong();
   render();
   void loadSupplement();
+  void loadRecent();
 } catch {
   main.innerHTML = '<div class="empty"><h1>暂时无法载入题库</h1><p>连接网络后再试一次。</p><button type="button" class="primary" data-action="reload">重新载入</button></div>';
 }

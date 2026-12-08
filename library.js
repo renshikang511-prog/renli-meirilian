@@ -27,7 +27,7 @@ export const sourceLabels = {
 export function questionSource(question) {
   if (question.origin === "past-exam-adapted") return "adapted";
   if (question.origin === "syllabus-original") return "original";
-  if (question.origin === "exam-2026") return "recall";
+  if (question.origin === "exam-2026" || question.origin === "published-recall") return "recall";
   const document = question.id.match(/^extra-(doc\d+)-q\d+$/)?.[1];
   if (legacyExamDocs.has(document)) return "recall";
   if (computerExamDocs.has(document)) return "computer";
@@ -99,7 +99,7 @@ function similarity(a, b) {
   return 2 * matches / (first.size + second.size);
 }
 
-export function mergeLibrary(base, extra, papers) {
+export function mergeLibrary(base, extra, papers, recent = []) {
   const questions = new Map();
   const unique = [];
   const aliases = new Map();
@@ -139,6 +139,7 @@ export function mergeLibrary(base, extra, papers) {
 
   for (const question of base) add(question, "base");
   for (const question of extra?.questions || []) add(question, "extra");
+  for (const question of recent) add(question, "recent");
   // Existing wrong answers can still refer to a question from a locally saved paper.
   for (const key of ["am", "pm"]) {
     for (const question of papers[key]?.questions || []) add(question, "paper");
@@ -146,14 +147,18 @@ export function mergeLibrary(base, extra, papers) {
   return { questions, unique, aliases, stats };
 }
 
-export function makeRecallPool(extra) {
+export function mergeRecallPool(extra, recent = []) {
   const questions = (extra?.questions || []).filter((question) => {
     const source = questionSource(question);
     return source === "recall" || source === "computer";
   });
   // Deduplicate among eligible sources so an equivalent adapted question in the
   // mixed pool cannot hide its recall-source counterpart.
-  return mergeLibrary([], { questions }, {}).unique;
+  return mergeLibrary([], { questions }, {}, recent);
+}
+
+export function makeRecallPool(extra) {
+  return mergeRecallPool(extra).unique;
 }
 
 export async function fetchLargeBank() {

@@ -32,11 +32,32 @@ export function loadLibrary() {
   return readDatabase("personal-library");
 }
 
-export async function saveLibrary(snapshot) {
+export function loadRecentPapers() {
+  return readDatabase("recent-papers-v1");
+}
+
+async function saveLibraryRecord(key, snapshot) {
   const db = await open();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE, "readwrite");
-    transaction.objectStore(STORE).put(snapshot, "personal-library");
+    transaction.objectStore(STORE).put(snapshot, key);
+    transaction.oncomplete = resolve;
+    transaction.onabort = transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+export function saveLibrary(snapshot) {
+  return saveLibraryRecord("personal-library", snapshot);
+}
+
+export async function saveRecentPaper(id, questions) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readwrite");
+    const store = transaction.objectStore(STORE);
+    const key = "recent-papers-v1";
+    const request = store.get(key);
+    request.onsuccess = () => store.put({ ...request.result, [id]: questions }, key);
     transaction.oncomplete = resolve;
     transaction.onabort = transaction.onerror = () => reject(transaction.error);
   });

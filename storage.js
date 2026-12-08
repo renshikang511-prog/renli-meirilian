@@ -19,12 +19,26 @@ function open() {
   return connection;
 }
 
-async function readDatabase() {
+async function readDatabase(key = KEY) {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
+    const request = db.transaction(STORE).objectStore(STORE).get(key);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+  });
+}
+
+export function loadLibrary() {
+  return readDatabase("personal-library");
+}
+
+export async function saveLibrary(snapshot) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readwrite");
+    transaction.objectStore(STORE).put(snapshot, "personal-library");
+    transaction.oncomplete = resolve;
+    transaction.onabort = transaction.onerror = () => reject(transaction.error);
   });
 }
 

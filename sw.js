@@ -1,7 +1,9 @@
 const CACHE_PREFIX = "hr-daily-static-";
-const CACHE = CACHE_PREFIX + "2026-12-08.1";
+const CACHE = CACHE_PREFIX + "2026-12-08.2";
+const PICTURE_CACHE = "hr-daily-personal-paper-images";
 const files = [
   "./", "./index.html", "./styles.css", "./app.js", "./practice.js", "./storage.js",
+  "./library.js", "./papers.js", "./webarchive.js",
   "./manifest.webmanifest", "./bank.json", "./LICENSE-Alune.txt",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ].map((file) => new URL(file, self.registration.scope).href);
@@ -11,6 +13,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(
     files.map((file) => new Request(file, { cache: "reload" })),
   )));
+  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
@@ -28,6 +31,10 @@ self.addEventListener("fetch", (event) => {
   requestUrl.search = "";
   requestUrl.hash = "";
   const target = requestUrl.href;
+  if (event.request.destination === "image" && requestUrl.origin === "https://file.233.com") {
+    event.respondWith(caches.open(PICTURE_CACHE).then(async (cache) => await cache.match(target) || fetch(event.request)));
+    return;
+  }
   if (!files.includes(target)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

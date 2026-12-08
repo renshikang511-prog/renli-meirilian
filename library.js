@@ -79,7 +79,7 @@ export function mergeLibrary(base, extra, papers) {
   const unique = [];
   const aliases = new Map();
   const families = new Map();
-  const stats = { added: 0, exact: 0, near: 0, conflicts: 0, paperAdded: 0 };
+  const stats = { added: 0, exact: 0, near: 0, conflicts: 0 };
 
   function add(question, source) {
     questions.set(question.id, question);
@@ -108,13 +108,13 @@ export function mergeLibrary(base, extra, papers) {
     family.push({ id: question.id, stem, answer: compareAnswer(question) });
     families.set(key, family);
     aliases.set(question.id, question.id);
-    unique.push(question);
+    if (source !== "paper") unique.push(question);
     if (source === "extra") stats.added += 1;
-    if (source === "paper") stats.paperAdded += 1;
   }
 
   for (const question of base) add(question, "base");
   for (const question of extra?.questions || []) add(question, "extra");
+  // Existing wrong answers can still refer to a question from a locally saved paper.
   for (const key of ["am", "pm"]) {
     for (const question of papers[key]?.questions || []) add(question, "paper");
   }
@@ -137,7 +137,7 @@ export async function fetchLargeBank() {
       } finally { clearTimeout(timeout); }
     }));
   } catch {
-    throw new Error("在线题库暂时连不上。可重试，或选择下载到本机的 questions.json。");
+    throw new Error("补充题库暂时连不上。");
   } finally {
     for (const controller of controllers) controller.abort();
   }

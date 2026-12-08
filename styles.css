@@ -154,19 +154,7 @@ small { font-size: .875rem; }
 .sources { margin-top: 18px; color: var(--muted); line-height: 1.65; padding: 12px; background: #fff; border: 1px solid var(--stroke); border-radius: 14px; }
 .sources summary { font-weight: 700; cursor: pointer; min-height: 32px; }
 .sources p { margin: 7px 0; font-size: .875rem; }
-.paper-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 72px; padding: 11px 13px; }
-.paper-row + .paper-row { border-top: 1px solid var(--stroke); }
-.paper-row strong, .paper-row small { display: block; }
-.paper-row small { margin-top: 4px; color: var(--muted); }
-.small-action { min-height: 44px; padding: 0 11px; border-radius: 12px; border: 1px solid transparent; background: var(--lavender); color: var(--violet-dark); white-space: nowrap; font-size: .875rem; font-weight: 750; }
-.small-action:hover { background: #e9ddff; }
-.small-action:disabled, .back-button:disabled { opacity: .65; }
-.import-card { padding: 14px; border-radius: 17px; border: 1px solid var(--stroke); background: var(--surface); }
-.import-card p, .import-status { margin-top: 6px; line-height: 1.55; }
-.import-status { min-height: 1em; margin-left: 3px; }
-.import-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.file-help { margin-top: 10px; font-size: .875rem; color: var(--muted); }
-.file-help summary { cursor: pointer; }
+.bank-status { margin-top: 12px; font-size: .875rem; line-height: 1.5; }
 .question-picture { display: block; max-width: 100%; height: auto; margin: 9px auto; }
 .scenario p, .explanation > p:not(.question-basis) { white-space: pre-line; }
 

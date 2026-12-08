@@ -1,7 +1,6 @@
 import { completionStreak, dateKey, grade, makeDailyPlan, summary } from "./practice.js";
 import { loadLibrary, loadProgress, saveLibrary, saveProgress } from "./storage.js";
-import { convertLargeBank, fetchLargeBank, largeBankRevision, largeBankSources, mergeLibrary } from "./library.js";
-import { examPapers, isPictureUrl, readPaper } from "./papers.js";
+import { fetchLargeBank, largeBankRevision, mergeLibrary } from "./library.js";
 
 const main = document.querySelector("#main");
 const navigation = document.querySelector("#navigation");
@@ -18,9 +17,8 @@ let storageError = false;
 let offlineReady = false;
 let personalLibrary = { extra: null, papers: {} };
 let merged;
-let libraryMessage = "";
-let libraryBusy = false;
-let libraryStorageError = false;
+let libraryState = "idle";
+let librarySaved = false;
 
 function refreshLibrary() {
   merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers);
@@ -40,7 +38,7 @@ function reconcileWrong() {
 }
 
 function chapterName(question) {
-  return chapters.get(question.chapter)?.title || (question.paper ? examPapers[question.paper].title : "综合练习");
+  return chapters.get(question.chapter)?.title || "综合练习";
 }
 
 function escapeHtml(value) {
@@ -65,11 +63,19 @@ function today() {
     progress.days[key] = { ids: makeDailyPlan(merged.unique, key, progress.days), answers: {}, draft: [], reachedGoal: false };
     persist();
   }
-  return { key, record: progress.days[key] };
+  return progress.days[key];
 }
 
 function todaySummary(record) {
+  if (!record) return { total: progress.goal, answered: 0, correct: 0 };
   return summary(record.ids.slice(0, progress.goal), record.answers);
+}
+
+function storageMessage() {
+  if (storageError) return "当前浏览器无法保存进度。";
+  if (!offlineReady) return "进度保存在本机";
+  return librarySaved ? "题库已可离线使用 · 进度保存在本机"
+    : "基础题库已可离线使用 · 进度保存在本机";
 }
 
 function page() {
@@ -102,7 +108,7 @@ function render(focus = false) {
 }
 
 function renderToday() {
-  const { record } = today();
+  const record = progress.days[dateKey()];
   const stats = todaySummary(record);
   const done = stats.answered >= stats.total;
   const streak = completionStreak(progress.days);
@@ -136,7 +142,7 @@ function renderToday() {
       <div><span class="stat-symbol mint" aria-hidden="true">✓</span><strong>${stats.answered ? Math.round(stats.correct * 100 / stats.answered) + "%" : "—"}</strong><span>今日正确率</span></div>
       <div><span class="stat-symbol peach" aria-hidden="true">◇</span><strong>${Object.keys(progress.wrong).length} 题</strong><span>待复习错题</span></div>
     </section>
-    <p class="storage-status muted">${storageError ? "当前浏览器无法保存进度。" : offlineReady ? "题库已可离线使用 · 进度保存在本机" : "进度保存在本机"}</p>`;
+    <p class="storage-status muted">${storageMessage()}</p>`;
 }
 
 function renderWrong() {
@@ -170,7 +176,7 @@ function renderBank() {
       <div><strong>${counts.multi}</strong><span>多选题</span></div>
       <div><strong>${counts.case}</strong><span>案例子题</span></div>
     </div>
-    ${renderImports()}
+    ${libraryNotice()}
     ${groups.map((title, index) => `
       <section class="bank-group"><h2>${title}</h2><div class="rows">
         ${bank.chapters.filter((chapter) => chapter.group === index).map((chapter) =>
@@ -186,48 +192,18 @@ function renderBank() {
     <details class="sources"><summary>题库说明与出处</summary>
       <p>内置题目来自 Alune 的 2026 版人力实务学习站，包含 ${bank.origins["syllabus-original"]} 道大纲自编题和 ${bank.origins["past-exam-adapted"]} 道回忆题改编练习。案例按每道子题计数。</p>
       <p><a href="https://github.com/alune1212/intermediate-economist-hr/tree/${bank.sourceCommit}/data/quizzes" target="_blank" rel="noopener">GitHub 原题库</a> · <a href="./LICENSE-Alune.txt" target="_blank" rel="noopener">MIT 许可</a> · <a href="https://www.cpta.com.cn/notice/2205.html" target="_blank" rel="noopener">中国人事考试网考纲公告</a></p>
+      ${personalLibrary.extra ? `<p>补充资料原有 ${personalLibrary.extra.sourceCount} 题。去重 ${merged.stats.exact + merged.stats.near} 题，答案冲突 ${merged.stats.conflicts} 题，资料不完整 ${Object.values(personalLibrary.extra.incomplete).reduce((total, count) => total + count, 0)} 题。</p>` : ""}
       <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a> · <a href="https://linzw0801.github.io/jingjishi-tiku/" target="_blank" rel="noopener">2023–2024 年历年题</a></p>
     </details>`;
 }
 
-function renderImports() {
-  const disabled = libraryBusy ? " disabled" : "";
-  const extra = personalLibrary.extra;
-  const { added, exact, near, conflicts } = merged.stats;
-  const incomplete = extra ? Object.values(extra.incomplete).reduce((sum, count) => sum + count, 0) : 0;
-  return `
-    <section class="bank-group"><h2>2026 年真题回忆卷</h2>
-      <div class="rows paper-list">
-        ${Object.entries(examPapers).map(([key, paper]) => {
-          const saved = personalLibrary.papers[key];
-          const answered = Object.keys(progress.paperRecords[key]?.answers || {}).length;
-          return `<div class="paper-row">
-            <div><strong>${paper.title}</strong><small>${saved ? `已做 ${answered} / ${saved.questions.length} 题` : "选择本机保存的原卷网页"}</small></div>
-            ${saved ? `<button type="button" class="small-action" data-action="paper" data-value="${key}">${answered >= saved.questions.length ? "看成绩" : answered ? "继续刷题" : "开始刷题"}</button>`
-              : `<button type="button" class="small-action" data-action="choose-paper" data-value="${key}"${disabled}>导入</button>`}
-          </div>`;
-        }).join("")}
-      </div>
-      <details class="sources"><summary>如何保存原卷网页</summary>
-        <p>用 Safari 打开原卷，点共享 → 选项 → 网页归档，再存储到「文件」。电脑也可用 Ctrl+S 保存为 HTML。回到本 App 点对应场次的「导入」。</p>
-        <p><a href="${examPapers.am.original}" target="_blank" rel="noopener">上午原卷</a> · <a href="${examPapers.pm.original}" target="_blank" rel="noopener">下午原卷</a></p>
-        <p>原卷和答题记录保存在当前设备。导入后可在 App 里离线刷题。</p>
-      </details>
-    </section>
-    <section class="bank-group"><h2>补充题库</h2>
-      <div class="import-card">
-        <strong>${extra ? `已新增 ${added} 道题` : "1,738 道人力实务资料题"}</strong>
-        <p class="muted">${extra ? `原库 ${extra.sourceCount} 题 · 去重 ${exact + near} 题 · 答案冲突 ${conflicts} 题 · 资料不完整 ${incomplete} 题` : "从 GitHub 载入，查重后存到当前设备。"}</p>
-        ${extra ? "" : `<div class="import-actions">
-          <button type="button" class="small-action" data-action="import-large"${disabled}>${libraryBusy ? "请稍候" : "导入大题库"}</button>
-          <button type="button" class="back-button" data-action="choose-large"${disabled}>从文件导入</button>
-        </div>
-        <details class="file-help"><summary>从哪里下载 JSON</summary><p><a href="${largeBankSources.at(-1)}" target="_blank" rel="noopener">原仓库 questions.json</a></p></details>`}
-      </div>
-      <p class="muted import-status" role="status">${escapeHtml(libraryMessage || (libraryStorageError ? "当前浏览器暂时无法读取本地导入题库。" : ""))}</p>
-      <input type="file" id="import-paper-input" hidden accept=".webarchive,.html,.htm,application/x-webarchive,text/html">
-      <input type="file" id="import-large-input" hidden accept=".json,application/json">
-    </section>`;
+function libraryNotice() {
+  const message = personalLibrary.extra
+    ? `含 ${merged.stats.added} 道补充题${librarySaved ? "，已保存到本机" : "，本次可用"}`
+    : libraryState === "unavailable" ? "补充题库暂未连通。可先做基础题，重新联网后会自动加载。"
+    : libraryState === "offline" ? "补充题库在首次联网时自动加载。"
+    : "正在自动加载补充题库…";
+  return `<p class="bank-status muted" role="status">${message}</p>`;
 }
 
 function wrongEntries() {
@@ -240,13 +216,13 @@ function wrongIds() {
 }
 
 function startDaily() {
-  const { key, record } = today();
+  const record = today();
   const ids = record.ids.slice(0, progress.goal);
   const next = ids.findIndex((id) => !record.answers[id]);
   if (next < 0) {
     result = { mode: "daily", ...summary(ids, record.answers) };
   } else {
-    session = { mode: "daily", title: "今日练习", ids, index: next, record, key };
+    session = { mode: "daily", title: "今日练习", ids, index: next, record };
   }
   render(true);
 }
@@ -257,23 +233,9 @@ function startExtra(mode, title, ids) {
   render(true);
 }
 
-function startPaper(key, restart = false) {
-  const paper = personalLibrary.papers[key];
-  if (!paper) return;
-  if (!progress.paperRecords[key] || restart) {
-    progress.paperRecords[key] = { answers: {}, draft: [] };
-    persist();
-  }
-  const record = progress.paperRecords[key];
-  const ids = paper.questions.map((question) => question.id);
-  const next = ids.findIndex((id) => !record.answers[id]);
-  if (next < 0) result = { mode: "paper", key, ...summary(ids, record.answers) };
-  else session = { mode: "paper", title: examPapers[key].title, ids, index: next, record, key };
-  render(true);
-}
-
 function questionPictures(urls) {
-  return (urls || []).filter(isPictureUrl).map((url) =>
+  const knownImage = /^https:\/\/file\.233\.com\/ess-files\/ess-ecms-web\/[a-f0-9]+\.(?:png|jpe?g|webp|gif)(?:\?[^#]*)?$/i;
+  return (urls || []).filter((url) => knownImage.test(url)).map((url) =>
     `<img class="question-picture" src="${escapeHtml(url)}" alt="原卷配图" referrerpolicy="no-referrer">`).join("");
 }
 
@@ -329,15 +291,14 @@ function renderExplanation(question, outcome, mode) {
 }
 
 function renderResult() {
-  const { mode, answered, correct, total, key } = result;
+  const { mode, answered, correct, total } = result;
   return `
     <div class="empty result"><span class="empty-icon" aria-hidden="true">✦</span>
-      <h1 tabindex="-1">${mode === "daily" ? "今日练习完成" : mode === "review" ? "错题复习完成" : mode === "paper" ? "整卷练习完成" : "章节练习完成"}</h1>
+      <h1 tabindex="-1">${mode === "daily" ? "今日练习完成" : mode === "review" ? "错题复习完成" : "章节练习完成"}</h1>
       <p>答对 <strong>${correct}</strong> / ${total} 题</p>
       <div class="result-score"><strong>${Math.round(correct * 100 / answered)}%</strong><span>正确率</span></div>
       <button class="primary" type="button" data-action="${mode === "daily" ? "home" : "exit-result"}">返回${mode === "daily" ? "首页" : mode === "review" ? "错题本" : "题库"}</button>
       ${mode === "daily" && total === 10 ? '<button class="secondary" type="button" data-action="extend">再练 10 题</button>' : ""}
-      ${mode === "paper" ? `<button class="secondary" type="button" data-action="restart-paper" data-value="${key}">重新做这套卷</button>` : ""}
     </div>`;
 }
 
@@ -349,7 +310,7 @@ function selectOption(index, button) {
   if (!multiple) record.draft = [index];
   else if (record.draft.includes(index)) record.draft = record.draft.filter((choice) => choice !== index);
   else record.draft.push(index);
-  if (session.mode === "daily" || session.mode === "paper") persist();
+  if (session.mode === "daily") persist();
   for (const option of main.querySelectorAll('[data-action="option"]')) {
     const checked = record.draft.includes(Number(option.dataset.value));
     option.setAttribute("aria-pressed", checked);
@@ -383,7 +344,7 @@ function submit() {
 function nextQuestion() {
   if (!session.record.answers[session.ids[session.index]]) return;
   if (session.index + 1 === session.ids.length) {
-    result = { mode: session.mode, key: session.key, ...summary(session.ids, session.record.answers) };
+    result = { mode: session.mode, ...summary(session.ids, session.record.answers) };
     session = null;
   } else {
     session.index += 1;
@@ -392,63 +353,39 @@ function nextQuestion() {
 }
 
 function setGoal(goal) {
-  const { record } = today();
+  const record = progress.days[dateKey()];
   progress.goal = goal;
-  if (todaySummary(record).answered >= goal) record.reachedGoal = true;
+  if (record && todaySummary(record).answered >= goal) record.reachedGoal = true;
   persist();
   result = null;
   render();
 }
 
-async function importLibrary(task) {
-  if (libraryBusy) return;
-  libraryBusy = true;
-  libraryMessage = "正在读取资料并检查重复题…";
-  render();
+async function loadSupplement() {
+  if (!progress || personalLibrary.extra || libraryState === "loading") return;
+  if (!navigator.onLine) { libraryState = "offline"; return; }
+  libraryState = "loading";
+  if (page() === "bank" && !session && !result) render();
   try {
-    const { snapshot, message } = await task();
-    await saveLibrary(snapshot);
+    const extra = await fetchLargeBank();
+    const snapshot = { ...personalLibrary, extra };
+    librarySaved = await saveLibrary(snapshot).then(() => true, () => false);
     personalLibrary = snapshot;
-    libraryStorageError = false;
     refreshLibrary();
     reconcileWrong();
+    const key = dateKey();
+    const record = progress.days[key];
+    if (record && !session && !result && !Object.keys(record.answers).length && !record.draft.length) {
+      record.ids = makeDailyPlan(merged.unique, key, progress.days);
+    }
     persist();
-    libraryMessage = message;
-  } catch (error) {
-    libraryMessage = error.message || "未能保存导入的题目，请确认浏览器允许本地存储。";
+    libraryState = "ready";
+  } catch {
+    libraryState = navigator.onLine ? "unavailable" : "offline";
   } finally {
-    libraryBusy = false;
-    if (page() === "bank" && !session) render();
+    if (!session && !result) render();
   }
 }
-
-async function importExpansion(extra) {
-  if (!extra.questions.length) throw new Error("题库中没有可导入的完整题目。");
-  return { snapshot: { ...personalLibrary, extra }, message: "补充题库已保存在本机。" };
-}
-
-document.addEventListener("change", (event) => {
-  const input = event.target;
-  const file = input.files?.[0];
-  if (!file) return;
-  if (input.id === "import-paper-input") {
-    const key = input.dataset.paper;
-    importLibrary(async () => {
-      const paper = await readPaper(file);
-      if (paper.key !== key) throw new Error(`检测到${examPapers[paper.key].title}，请点对应的导入按钮。`);
-      return {
-        snapshot: { ...personalLibrary, papers: { ...personalLibrary.papers, [key]: paper } },
-        message: `${examPapers[key].title}已导入 ${paper.questions.length} 题。${paper.missingImages ? `有 ${paper.missingImages} 张配图待联网载入。` : ""}`,
-      };
-    });
-  }
-  if (input.id === "import-large-input") {
-    importLibrary(async () => {
-      if (file.size > 15 * 1024 * 1024) throw new Error("文件过大，请选择原仓库的 questions.json。");
-      return importExpansion(convertLargeBank(JSON.parse(await file.text())));
-    });
-  }
-});
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-action]");
@@ -473,20 +410,11 @@ document.addEventListener("click", (event) => {
   if (action === "next") nextQuestion();
   if (action === "review-all") startExtra("review", "错题重做", wrongIds());
   if (action === "review") startExtra("review", "错题重做", [value]);
-  if (action === "choose-paper") {
-    const input = main.querySelector("#import-paper-input");
-    input.dataset.paper = value;
-    input.click();
-  }
-  if (action === "choose-large") main.querySelector("#import-large-input").click();
-  if (action === "import-large") importLibrary(async () => importExpansion(await fetchLargeBank()));
-  if (action === "paper") startPaper(value);
-  if (action === "restart-paper") startPaper(value, true);
   if (action === "chapter") {
     const id = Number(value);
     const chapter = chapters.get(id);
     if (chapter || id === 0) startExtra("chapter", chapter?.title || "综合练习",
-      merged.unique.filter((question) => !question.paper && question.chapter === id).map((question) => question.id));
+      merged.unique.filter((question) => question.chapter === id).map((question) => question.id));
   }
   if (action === "reload") location.reload();
 });
@@ -498,8 +426,11 @@ window.addEventListener("hashchange", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && progress && !session && !result && page() === "today") render();
+  if (document.visibilityState !== "visible" || !progress) return;
+  if (!session && !result && page() === "today") render();
+  void loadSupplement();
 });
+window.addEventListener("online", () => { void loadSupplement(); });
 
 if (standalone) document.querySelector(".install-button").hidden = true;
 if ("serviceWorker" in navigator) {
@@ -507,18 +438,20 @@ if ("serviceWorker" in navigator) {
     .then(() => {
       offlineReady = true;
       const notice = main.querySelector(".storage-status");
-      if (notice && !storageError) notice.textContent = "题库已可离线使用 · 进度保存在本机";
+      if (notice) notice.textContent = storageMessage();
     }).catch(() => {});
 }
 
 try {
   const [response, stored, savedLibrary] = await Promise.all([
-    fetch("./bank.json"), loadProgress(), loadLibrary().catch(() => { libraryStorageError = true; return null; }),
+    fetch("./bank.json"), loadProgress(), loadLibrary().catch(() => null),
   ]);
   if (!response.ok) throw new Error("题库加载失败");
   bank = await response.json();
   chapters = new Map(bank.chapters.map((chapter) => [chapter.id, chapter]));
   if (savedLibrary) personalLibrary = savedLibrary;
+  librarySaved = Boolean(personalLibrary.extra);
+  if (!navigator.onLine) libraryState = "offline";
   refreshLibrary();
   progress = {
     goal: stored?.goal === 20 ? 20 : 10,
@@ -529,6 +462,7 @@ try {
   };
   reconcileWrong();
   render();
+  void loadSupplement();
 } catch {
   main.innerHTML = '<div class="empty"><h1>暂时无法载入题库</h1><p>连接网络后再试一次。</p><button type="button" class="primary" data-action="reload">重新载入</button></div>';
 }

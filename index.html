@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f5fa">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="中级经济师人力资源管理专业知识和实务，每日刷题、解析与错题重练。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="人力每日练">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>人力每日练</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#today" aria-label="人力每日练，返回今日">
+        <img src="./icons/icon-192.png" alt="" width="43" height="43">
+        <span><strong>人力每日练</strong><small>中级经济师 · 人力实务</small></span>
+      </a>
+      <button type="button" class="install-button" data-action="install">安装指南</button>
+    </div>
+  </header>
+  <main id="main" class="shell" tabindex="-1"><p class="loading">正在载入题库…</p></main>
+  <nav id="navigation" class="navigation" aria-label="主导航">
+    <div class="nav-inner">
+      <a href="#today" data-tab="today"><span class="nav-icon calendar" aria-hidden="true"></span>今日</a>
+      <a href="#wrong" data-tab="wrong"><span class="nav-icon bookmark" aria-hidden="true"></span>错题</a>
+      <a href="#bank" data-tab="bank"><span class="nav-icon library" aria-hidden="true"></span>题库</a>
+    </div>
+  </nav>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="dialog-content">
+      <div class="dialog-top"><img src="./icons/icon-192.png" width="48" height="48" alt=""><h2 id="install-title">装到 iPhone 主屏幕</h2></div>
+      <ol class="install-steps">
+        <li>用 Safari 打开本页。</li>
+        <li>轻点「共享」，找到「添加到主屏幕」。</li>
+        <li>打开「作为网页 App 打开」，再轻点「添加」。</li>
+      </ol>
+      <p class="muted">添加后从主屏幕图标打开。首次联网载入后可离线刷题，进度保存在当前设备上。</p>
+      <form method="dialog"><button class="primary" type="submit">知道了</button></form>
+    </div>
+  </dialog>
+  <noscript><p class="notice">请使用启用了 JavaScript 的 Safari 打开。</p></noscript>
+</body>
+</html>

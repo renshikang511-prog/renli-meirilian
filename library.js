@@ -27,7 +27,9 @@ export const sourceLabels = {
 export function questionSource(question) {
   if (question.origin === "past-exam-adapted") return "adapted";
   if (question.origin === "syllabus-original") return "original";
-  if (question.origin === "exam-2026" || question.origin === "published-recall") return "recall";
+  if (question.origin === "exam-2026" || question.origin === "published-recall" || question.origin === "local-recall") return "recall";
+  if (question.origin === "local-practice") return "practice";
+  if (question.origin === "local-computer") return "computer";
   const document = question.id.match(/^extra-(doc\d+)-q\d+$/)?.[1];
   if (legacyExamDocs.has(document)) return "recall";
   if (computerExamDocs.has(document)) return "computer";
@@ -99,12 +101,12 @@ function similarity(a, b) {
   return 2 * matches / (first.size + second.size);
 }
 
-export function mergeLibrary(base, extra, papers, recent = []) {
+export function mergeLibrary(base, extra, papers, recent = [], local = []) {
   const questions = new Map();
   const unique = [];
   const aliases = new Map();
   const families = new Map();
-  const stats = { added: 0, exact: 0, near: 0, conflicts: 0 };
+  const stats = { added: 0, exact: 0, near: 0, conflicts: 0, local: { added: 0, duplicates: 0, conflicts: 0 } };
 
   function add(question, source) {
     questions.set(question.id, question);
@@ -123,11 +125,13 @@ export function mergeLibrary(base, extra, papers, recent = []) {
     if (duplicate && source !== "base") {
       if (duplicate.answer !== compareAnswer(question)) {
         if (source === "extra") stats.conflicts += 1;
+        if (source === "local") stats.local.conflicts += 1;
         if (source === "paper") aliases.set(question.id, question.id);
         return;
       }
       aliases.set(question.id, duplicate.id);
       if (source === "extra") stats[same ? "exact" : "near"] += 1;
+      if (source === "local") stats.local.duplicates += 1;
       return;
     }
     family.push({ id: question.id, stem, answer: compareAnswer(question) });
@@ -135,11 +139,13 @@ export function mergeLibrary(base, extra, papers, recent = []) {
     aliases.set(question.id, question.id);
     if (source !== "paper") unique.push(question);
     if (source === "extra") stats.added += 1;
+    if (source === "local") stats.local.added += 1;
   }
 
   for (const question of base) add(question, "base");
   for (const question of extra?.questions || []) add(question, "extra");
   for (const question of recent) add(question, "recent");
+  for (const question of local) add(question, "local");
   // Existing wrong answers can still refer to a question from a locally saved paper.
   for (const key of ["am", "pm"]) {
     for (const question of papers[key]?.questions || []) add(question, "paper");
@@ -147,14 +153,15 @@ export function mergeLibrary(base, extra, papers, recent = []) {
   return { questions, unique, aliases, stats };
 }
 
-export function mergeRecallPool(extra, recent = []) {
-  const questions = (extra?.questions || []).filter((question) => {
+export function mergeRecallPool(extra, recent = [], local = []) {
+  function isRecall(question) {
     const source = questionSource(question);
     return source === "recall" || source === "computer";
-  });
+  }
+  const questions = (extra?.questions || []).filter(isRecall);
   // Deduplicate among eligible sources so an equivalent adapted question in the
   // mixed pool cannot hide its recall-source counterpart.
-  return mergeLibrary([], { questions }, {}, recent);
+  return mergeLibrary([], { questions }, {}, recent, local.filter(isRecall));
 }
 
 export function makeRecallPool(extra) {

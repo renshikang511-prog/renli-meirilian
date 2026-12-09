@@ -25,7 +25,9 @@ const letters = "ABCDEFGH";
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" });
 const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const routes = ["today", "wrong", "bank"];
-let bank, questions, chapters, progress;
+const subjectNames = { hr: "人力实务", economics: "经济基础" };
+let hrBank, studyBanks, bank, questions, chapters, storedProgress, progress;
+let subject = "hr";
 let session = null;
 let result = null;
 let storageError = false;
@@ -45,9 +47,14 @@ let aggregateEvidence = new Map();
 const recentReferences = new Map(recentSources.map((source) => [source.id, source]));
 
 function refreshLibrary() {
-  const recent = Object.values(recentPapers).flat();
-  merged = mergeLibrary(bank.questions, personalLibrary.extra, personalLibrary.papers, recent);
-  const recall = mergeRecallPool(personalLibrary.extra, recent);
+  const isHr = subject === "hr";
+  bank = isHr ? hrBank : studyBanks.economics;
+  chapters = new Map(bank.chapters.map((chapter) => [chapter.id, chapter]));
+  const recent = isHr ? Object.values(recentPapers).flat() : [];
+  const extra = isHr ? personalLibrary.extra : null;
+  const local = studyBanks[subject].questions;
+  merged = mergeLibrary(isHr ? bank.questions : [], extra, isHr ? personalLibrary.papers : {}, recent, local);
+  const recall = mergeRecallPool(extra, recent, local);
   recallPool = recall.unique;
   aggregateEvidence = new Map();
   gatherEvidence(merged);
@@ -91,6 +98,10 @@ function gatherEvidence(library) {
     const matched = (questionEvidence[id] || []).map((tag) => examEvidence[tag]);
     const direct = recentReferences.get(question.sourceId);
     if (direct) matched.unshift(direct);
+    for (const source of question.sourceIds || []) {
+      const sourceDetails = studyBanks.sources[source];
+      if (sourceDetails?.year) matched.push(sourceDetails);
+    }
     if (!matched.length) continue;
     setEvidence(id, matched);
     const canonical = library.aliases.get(id);
@@ -125,8 +136,8 @@ function escapeHtml(value) {
 }
 
 function persist() {
-  progress.updatedAt = Date.now();
-  saveProgress(progress).catch(() => {
+  storedProgress.updatedAt = Date.now();
+  saveProgress(storedProgress).catch(() => {
     if (storageError) return;
     storageError = true;
     const notice = main.querySelector(".storage-status");
@@ -149,7 +160,7 @@ function dailyPool() {
 }
 
 function dailyAvailable(record) {
-  if (progress.truthOnly && !dailyPool().length) return false;
+  if (!dailyPool().length) return false;
   return !record || record.ids.slice(0, progress.goal).every((id) => questions.has(id));
 }
 
@@ -175,6 +186,7 @@ function todaySummary(record) {
 function storageMessage() {
   if (storageError) return "当前浏览器无法保存进度。";
   if (!offlineReady) return "进度保存在本机";
+  if (subject === "economics") return "题库已可离线使用 · 进度保存在本机";
   return librarySaved && recentSaved ? "题库已可离线使用 · 进度保存在本机"
     : "基础题库已可离线使用 · 进度保存在本机";
 }
@@ -201,12 +213,31 @@ function render(focus = false) {
     else link.removeAttribute("aria-current");
   }
   main.innerHTML = session ? renderQuestion() : result ? renderResult()
-    : tab === "wrong" ? renderWrong() : tab === "bank" ? renderBank() : renderToday();
+    : subjectPicker() + (tab === "wrong" ? renderWrong() : tab === "bank" ? renderBank() : renderToday());
   if (focus) {
     window.scrollTo(0, 0);
     const heading = main.querySelector("h1");
     (heading || main).focus({ preventScroll: true });
   }
+}
+
+function subjectPicker() {
+  return `<div class="subject-picker" role="group" aria-label="考试科目">${Object.entries(subjectNames).map(([key, name]) =>
+    `<button type="button" data-action="subject" data-value="${key}" aria-pressed="${subject === key}">${name}</button>`).join("")}</div>`;
+}
+
+function changeSubject(next) {
+  if (next === subject || !Object.hasOwn(subjectNames, next)) return;
+  session = null;
+  result = null;
+  subject = storedProgress.subject = next;
+  progress = subject === "hr" ? storedProgress : storedProgress.economics;
+  refreshLibrary();
+  reconcileWrong();
+  extendYearPlans();
+  persist();
+  render();
+  main.querySelector(`[data-action="subject"][data-value="${subject}"]`).focus({ preventScroll: true });
 }
 
 function renderToday() {
@@ -307,6 +338,7 @@ function renderBank() {
     const source = questionSource(question);
     sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
   }
+  if (subject === "economics") return renderEconomicsBank(counts, sourceCounts);
   return `
     <div class="page-heading"><h1 tabindex="-1">人力实务题库</h1><p class="muted">2026 版大纲 · ${bank.chapters.length} 章 · ${merged.unique.length} 道题</p></div>
     <div class="bank-counts">
@@ -316,6 +348,7 @@ function renderBank() {
     </div>
     ${libraryNotice()}
     ${recentNotice()}
+    ${localNotice()}
     <div class="source-overview" aria-label="题目来源">
       ${Object.entries(sourceLabels).filter(([source]) => sourceCounts.has(source)).map(([source, label]) => `
         <span class="badge source-tag" data-source="${source}">${label} ${sourceCounts.get(source)}</span>`).join("")}
@@ -340,6 +373,30 @@ function renderBank() {
       ${personalLibrary.extra ? `<p>补充资料原有 ${personalLibrary.extra.sourceCount} 题。去重 ${merged.stats.exact + merged.stats.near} 题，答案冲突 ${merged.stats.conflicts} 题，资料不完整 ${Object.values(personalLibrary.extra.incomplete).reduce((total, count) => total + count, 0)} 题。</p>` : ""}
       <p><a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/data/sources.json" target="_blank" rel="noopener">补充题库分类</a> · <a href="https://github.com/zhouyuxie/zhongji-jingjishi-ai-shuati/blob/${largeBankRevision}/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">补充题库来源说明</a></p>
     </details>`;
+}
+
+function localNotice() {
+  const { added, duplicates, conflicts } = merged.stats.local;
+  const { duplicates: repeated = 0, conflicts: mismatches = 0 } = studyBanks[subject].stats;
+  return `<p class="bank-status muted">资料题库 ${added} 题 · 去重 ${duplicates + repeated} 题${conflicts + mismatches ? ` · ${conflicts + mismatches} 题答案冲突待核对` : ""}</p>`;
+}
+
+function renderEconomicsBank(counts, sourceCounts) {
+  return `
+    <div class="page-heading"><h1 tabindex="-1">经济基础题库</h1><p class="muted">中级经济师 · ${merged.unique.length} 道题</p></div>
+    <div class="bank-counts two-kinds">
+      <div><strong>${counts.single}</strong><span>单选题</span></div>
+      <div><strong>${counts.multi}</strong><span>多选题</span></div>
+    </div>
+    ${localNotice()}
+    <div class="source-overview" aria-label="题目来源">
+      ${Object.entries(sourceLabels).filter(([source]) => sourceCounts.has(source)).map(([source, label]) => `
+        <span class="badge source-tag" data-source="${source}">${label} ${sourceCounts.get(source)}</span>`).join("")}
+    </div>
+    <section class="bank-group"><h2>按年份练习</h2><div class="rows">${years.map((year) =>
+      `<button type="button" class="row" data-action="year" data-value="${year}">
+        <strong>${year} 年</strong><span class="badge">${truthPool(year).length} 题</span>
+      </button>`).join("")}</div></section>`;
 }
 
 function recentNotice() {
@@ -376,7 +433,8 @@ function startDaily() {
   if (next < 0) {
     result = { mode: "daily", ...summary(ids, record.answers) };
   } else {
-    session = { mode: "daily", title: progress.truthOnly ? "今日真题" : "今日练习", ids, index: next, record };
+    const title = subject === "economics" ? subjectNames.economics : progress.truthOnly ? "今日真题" : "今日练习";
+    session = { mode: "daily", title, ids, index: next, record };
   }
   render(true);
 }
@@ -460,8 +518,10 @@ function renderExplanation(question, outcome, mode) {
       <p>${escapeHtml(question.explain)}</p>
       ${questionPictures(question.explanationImages)}
       ${question.basis ? `<p class="question-basis">依据 · ${escapeHtml(question.basis)}</p>` : ""}
-      ${references.length ? `<p class="question-basis date-references">年份对照 ${references.map((reference) =>
-        `<a href="${escapeHtml(reference.url)}" target="_blank" rel="noopener">${examLabel(reference)}（${escapeHtml(reference.publisher)}）</a>`).join(" · ")}</p>` : ""}
+      ${references.length ? `<p class="question-basis date-references">年份对照 ${references.map((reference) => {
+        const label = `${examLabel(reference)}（${escapeHtml(reference.publisher)}）`;
+        return reference.url ? `<a href="${escapeHtml(reference.url)}" target="_blank" rel="noopener">${label}</a>` : label;
+      }).join(" · ")}</p>` : ""}
       <p class="question-basis">题源 · ${sourceLabels[questionSource(question)]}${mode === "review" && outcome.correct ? " · 已从错题本移出" : !outcome.correct ? " · 已收录到错题本" : ""}</p>
     </section>`;
 }
@@ -503,9 +563,10 @@ function completeDailyGoal(record) {
   if (!total || answered < total) return;
   record.reachedGoal = true;
   const day = dateKey();
-  if (progress.loveNoteDays.includes(day)) return;
-  const note = loveNotes[progress.loveNoteDays.length % loveNotes.length];
-  progress.loveNoteDays.push(day);
+  const { loveNoteDays } = storedProgress;
+  if (loveNoteDays.includes(day)) return;
+  const note = loveNotes[loveNoteDays.length % loveNotes.length];
+  loveNoteDays.push(day);
   return note;
 }
 
@@ -571,25 +632,27 @@ async function loadSupplement() {
   if (!progress || personalLibrary.extra || libraryState === "loading") return;
   if (!navigator.onLine) { libraryState = "offline"; return; }
   libraryState = "loading";
-  if (page() === "bank" && !session && !result) render();
+  if (subject === "hr" && page() === "bank" && !session && !result) render();
   try {
     const extra = await fetchLargeBank();
     const snapshot = { ...personalLibrary, extra };
     librarySaved = await saveLibrary(snapshot).then(() => true, () => false);
     personalLibrary = snapshot;
-    refreshLibrary();
-    reconcileWrong();
-    const key = dateKey();
-    const record = progress.days[key];
-    if (record && !session && !result && !Object.keys(record.answers).length && !record.draft.length) {
-      record.ids = makeDailyPlan(merged.unique, key, progress.days);
+    if (subject === "hr") {
+      refreshLibrary();
+      reconcileWrong();
+      const key = dateKey();
+      const record = progress.days[key];
+      if (record && !session && !result && !Object.keys(record.answers).length && !record.draft.length) {
+        record.ids = makeDailyPlan(merged.unique, key, progress.days);
+      }
+      persist();
     }
-    persist();
     libraryState = "ready";
   } catch {
     libraryState = navigator.onLine ? "unavailable" : "offline";
   } finally {
-    if (!session && !result) render();
+    if (subject === "hr" && !session && !result) render();
   }
 }
 
@@ -615,12 +678,13 @@ async function loadRecent() {
   if (!progress || !navigator.onLine || recentLoading
     || recentSources.every((source) => recentPapers[source.id])) return;
   recentLoading = true;
-  if (page() === "bank" && !session && !result) render();
+  if (subject === "hr" && page() === "bank" && !session && !result) render();
   try {
     await loadNewPapers(recentPapers, async (source, questions) => {
       const saved = await saveRecentPaper(source.id, questions).then(() => true, () => false);
       recentSaved &&= saved;
       recentPapers[source.id] = questions;
+      if (subject !== "hr") return;
       refreshLibrary();
       reconcileWrong();
       extendYearPlans();
@@ -628,7 +692,7 @@ async function loadRecent() {
     });
   } finally {
     recentLoading = false;
-    if (!session && !result) render();
+    if (subject === "hr" && !session && !result) render();
   }
 }
 
@@ -642,6 +706,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (!progress) return;
+  if (action === "subject") changeSubject(value);
   if (action === "goal") setGoal(Number(value));
   if (action === "truth") {
     progress.truthOnly = !progress.truthOnly;
@@ -663,6 +728,12 @@ document.addEventListener("click", (event) => {
     const chapter = chapters.get(id);
     if (chapter || id === 0) startExtra("chapter", chapter?.title || "综合练习",
       merged.unique.filter((question) => question.chapter === id).map((question) => question.id));
+  }
+  if (action === "year" && truthPool(value).length) {
+    progress.truthOnly = true;
+    progress.truthYear = value;
+    persist();
+    go("today");
   }
   if (action === "reload") location.reload();
 });
@@ -691,30 +762,46 @@ if ("serviceWorker" in navigator) {
     }).catch(() => {});
 }
 
-try {
-  const [response, stored, savedLibrary, savedRecent] = await Promise.all([
-    fetch("./bank.json"), loadProgress(), loadLibrary().catch(() => null), loadRecentPapers().catch(() => null),
-  ]);
-  if (!response.ok) throw new Error("题库加载失败");
-  bank = await response.json();
-  chapters = new Map(bank.chapters.map((chapter) => [chapter.id, chapter]));
-  if (savedLibrary) personalLibrary = savedLibrary;
-  if (savedRecent) recentPapers = savedRecent;
-  librarySaved = Boolean(personalLibrary.extra);
-  if (!navigator.onLine) libraryState = "offline";
-  refreshLibrary();
-  progress = {
+function normalizeProgress(stored, truthByDefault = false) {
+  return {
     goal: stored?.goal === 20 ? 20 : 10,
     days: stored?.days || {},
-    truthOnly: stored?.truthOnly === true,
+    truthOnly: stored?.truthOnly ?? truthByDefault,
     truthDays: stored?.truthDays || {},
     truthYear: typeof stored?.truthYear === "string" ? stored.truthYear : "all",
     byYear: stored?.byYear || {},
     wrong: stored?.wrong || {},
+  };
+}
+
+async function fetchBank(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error("题库加载失败");
+  return response.json();
+}
+
+try {
+  const [initialBank, localBanks, stored, savedLibrary, savedRecent] = await Promise.all([
+    fetchBank("./bank.json"), fetchBank("./study-banks.json"), loadProgress(),
+    loadLibrary().catch(() => null), loadRecentPapers().catch(() => null),
+  ]);
+  hrBank = initialBank;
+  studyBanks = localBanks;
+  if (savedLibrary) personalLibrary = savedLibrary;
+  if (savedRecent) recentPapers = savedRecent;
+  librarySaved = Boolean(personalLibrary.extra);
+  if (!navigator.onLine) libraryState = "offline";
+  subject = stored?.subject === "economics" ? "economics" : "hr";
+  storedProgress = {
+    ...normalizeProgress(stored),
+    subject,
+    economics: normalizeProgress(stored?.economics, true),
     loveNoteDays: Array.isArray(stored?.loveNoteDays) ? stored.loveNoteDays : [],
     paperRecords: stored?.paperRecords || {},
     updatedAt: stored?.updatedAt || 0,
   };
+  progress = subject === "hr" ? storedProgress : storedProgress.economics;
+  refreshLibrary();
   reconcileWrong();
   render();
   void loadSupplement();

@@ -1,10 +1,10 @@
 const CACHE_PREFIX = "hr-daily-static-";
-const CACHE = CACHE_PREFIX + "2026-12-08.7";
+const CACHE = CACHE_PREFIX + "2026-12-09.1";
 const PICTURE_CACHE = "hr-daily-personal-paper-images";
 const files = [
   "./", "./index.html", "./styles.css", "./app.js", "./practice.js", "./storage.js",
   "./library.js", "./exam-dates.js", "./recent-papers.js",
-  "./manifest.webmanifest", "./bank.json", "./LICENSE-Alune.txt",
+  "./manifest.webmanifest", "./bank.json", "./study-banks.json", "./LICENSE-Alune.txt",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./images/love-note.jpg",
 ].map((file) => new URL(file, self.registration.scope).href);
 const appPages = [files[0], files[1]];

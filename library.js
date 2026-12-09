@@ -1,5 +1,6 @@
 export const largeBankRevision = "27393e14ac5a346af78d8af00bba474164fe5854";
 export const largeBankSources = [
+  `https://gcore.jsdelivr.net/gh/zhouyuxie/zhongji-jingjishi-ai-shuati@${largeBankRevision}/data/questions.json`,
   `https://cdn.jsdelivr.net/gh/zhouyuxie/zhongji-jingjishi-ai-shuati@${largeBankRevision}/data/questions.json`,
   `https://fastly.jsdelivr.net/gh/zhouyuxie/zhongji-jingjishi-ai-shuati@${largeBankRevision}/data/questions.json`,
   `https://raw.githubusercontent.com/zhouyuxie/zhongji-jingjishi-ai-shuati/${largeBankRevision}/data/questions.json`,

@@ -17,6 +17,7 @@ function github(id, name, day, period) {
     urls: [
       `https://gcore.jsdelivr.net/gh/${githubRepo}@${githubRevision}/${file}`,
       `https://fastly.jsdelivr.net/gh/${githubRepo}@${githubRevision}/${file}`,
+      `https://testingcf.jsdelivr.net/gh/${githubRepo}@${githubRevision}/${file}`,
       `https://raw.githubusercontent.com/${githubRepo}/${githubRevision}/${file}`,
     ],
     url: `https://github.com/${githubRepo}/blob/${githubRevision}/${file}`,

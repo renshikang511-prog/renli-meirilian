@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "hr-daily-static-";
-const CACHE = CACHE_PREFIX + "2026-12-09.1";
+const CACHE = CACHE_PREFIX + "2026-12-09.2";
 const PICTURE_CACHE = "hr-daily-personal-paper-images";
 const files = [
   "./", "./index.html", "./styles.css", "./app.js", "./practice.js", "./storage.js",

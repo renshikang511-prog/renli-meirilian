@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=robots content=noindex,nofollow><link rel="icon" href="data:,"><title>满船清梦，写着你的名字</title>
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=robots content=noindex,nofollow><link rel="icon" href="data:,"><link rel="preload" as="image" href="p0.webp"><link rel="preload" as="image" href="p13.webp"><title>满船清梦，写着你的名字</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 body{margin:0;background:radial-gradient(ellipse,#3b4158,#0c1121 75%);height:100vh;height:100dvh;display:grid;place-items:center;color:#fff5d8;font:16px 'Songti SC',SimSun,serif;overflow:hidden}
@@ -39,12 +39,12 @@ small{display:block;font:14px Georgia;letter-spacing:.32em;margin-bottom:12px}
 <header><button id="chap"></button><button id="wander" hidden>赏画</button><button id="sound" aria-label="音乐开关">♫</button></header>
 <div id="title"><small>2026　✧　2027</small>满船清梦<p>写着你的名字</p></div>
 <div id="tips">左右看风景　·　上滑走近　·　下滑退远</div><div id="story"></div><div id="footer"><div id="hint"></div><div id="buttons"></div></div>
-<div id="photo" hidden><img src="wallet.webp" alt="雪夜钱包里的合照"><div id="back"><b>♡</b>出门前数了数，<br>钥匙，手机，钱包……<br>好啦，乖乖也带上了。</div><button id="turn" aria-label="轻触翻面"></button><button id="audio2" aria-label="音乐开关"></button></div><div id="menu" hidden>✦　今晚的画册　✦<div id="grid"></div><button id="closeMenu">继续玩</button></div>
+<div id="photo" hidden><img id="giftPhoto" alt="雪夜钱包里的合照"><div id="back"><b>♡</b>出门前数了数，<br>钥匙，手机，钱包……<br>好啦，乖乖也带上了。</div><button id="turn" aria-label="轻触翻面"></button><button id="audio2" aria-label="音乐开关"></button></div><div id="menu" hidden>✦　今晚的画册　✦<div id="grid"></div><button id="closeMenu">继续玩</button></div>
 <canvas id="flip" hidden></canvas></main><audio id="song" loop src="sea.mp3" preload="none"></audio>
 <script>
 let loaded=0
 function progress(){if(!window.gameStarted)document.getElementById('hint').textContent='正在铺开画布　'+Math.round(100*++loaded/(renderer?20:4))+'%'}
-if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
 </script><script src="three.js"></script><script>
 const $=id=>document.getElementById(id),bg=$('bg'),fx=$('fx'),c=fx.getContext('2d'),song=$('song'),menu=$('menu'),book=$('flip'),sin=Math.sin,cos=Math.cos,tau=Math.PI*2,R=Math.random,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),near=(x,y,a,b,d=44)=>Math.hypot(x-a,y-b)<d
 const names='海边画室 海上日出 偷一场落日 海棠花未眠 人间小事 牵手大作战 影子的吻 月落鸣沙 寻找北极星 满船清梦 硬币落下之前 星落如雨'.split(' '),ids=[0,1,2,3,14,4,5,6,7,8,9,13]
@@ -203,7 +203,7 @@ function frame(now){
  if(k===11&&(U.num||U.year)){c.save();c.textAlign='center';c.fillStyle='#fff3c5';c.shadowColor='#ffb253';c.shadowBlur=19;c.font='italic '+(U.num?107:70)+'px Georgia';c.fillText(U.num||'2027',200,321);c.restore()}
  particles()
 }
-</script><script src="relief.js"></script><script src="world.js"></script><style>
+</script><script src="start.js"></script><script src="world5.js"></script><style>
 #tray{position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(79cqw,42dvh);aspect-ratio:3/4;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:3px;z-index:2;border:5px solid #f7deb0;background:#402740db;box-shadow:0 12px 35px #170826ab;animation:fade .45s;border-radius:10px;perspective:900px}
 .viewing #tray{visibility:hidden}
 #tray button{position:relative;min-height:0;min-width:0;padding:0;border-radius:4px;backdrop-filter:none;background-size:300% 400%;border:none;transition:transform .32s,box-shadow .3s;transform-style:preserve-3d}
@@ -219,7 +219,7 @@ function frame(now){
 </style><section id="tray" hidden></section>
 <script>
 const tray=$('tray'),sceneURL=i=>window.offlineImages?.[i]||'p'+i+'.webp'
-const tea=new Image;tea.onload=()=>{if(k===4)drawBG(14)};tea.src=sceneURL(4)
+const tea=new Image;tea.onload=()=>{if(k===4)drawBG(14)}
 function tiles(fn){
  tray.hidden=false
  return Array.from({length:12},(_,i)=>{let el=document.createElement('button');el.onclick=()=>{music();fn(i)};tray.append(el);return el})
@@ -281,7 +281,38 @@ go=i=>{
  if(i===1){bg.style.filter='';dawn()}
  if(i===5)winter()
 }
-</script><script>msg('','海风正在翻开画册…');Promise.all([0,1,2,3].map(i=>new Promise((ok,no)=>{let im=imgs[i]=new Image;im.onload=()=>{progress();ok()};im.onerror=no;im.src=i+'.webp'}))).then(()=>window.paintReady).then(()=>{window.gameStarted=ready=true;go(0);requestAnimationFrame(frame)}).catch(()=>msg('画册没能打开','',['重新加载',()=>location.reload()]))
+</script><script>
+const stages=renderer?[[0,13],[1],[2,20,21],[3,13,14],[4,'wallet'],[1,2,3,4,5,9,'a1','a3'],['a1',14,22],['a1',15],[8],[9,12],['a2',23],['a3']]:[['a0'],['a0',1],['a0'],['a0'],[4,'wallet'],['a1','a3',1,2,3,4,5,9],['a1'],['a1'],['a1'],['a2'],['a2'],['a3']]
+const requests={},enterScene=go
+function grab(v){
+ if(requests[v])return requests[v]
+ requests[v]=new Promise((ok,no)=>{
+ let obj,url
+ if(v==='depth'){obj=document.createElement('script');url='rest.js'}
+ else if(v==='wallet'){obj=$('giftPhoto');url='wallet.webp'}
+ else if(typeof v==='string'){obj=imgs[+v[1]]=new Image;url=v[1]+'.webp'}
+ else{obj=v===4?tea:new Image;if(renderer)window.painted[v]=obj;url=sceneURL(v)}
+ obj.onload=()=>ok(true);obj.onerror=()=>{delete requests[v];no(new Error(url))};obj.src=url
+ if(v==='depth')document.head.append(obj)
+ })
+ return requests[v]
+}
+function prepare(i){return Promise.all((renderer&&i?[...stages[i],'depth']:stages[i]).map(grab))}
+let loading=false
+go=async i=>{
+ if(loading)return
+ loading=true
+ let tip=setTimeout(()=>{$('hint').textContent='正在翻开这一页…'},280)
+ try{await prepare(i)}catch(e){
+ clearTimeout(tip);loading=false;msg('这一页还没画好。','',['再试一次',()=>go(i)]);return
+ }
+ clearTimeout(tip);loading=false
+ enterScene(i)
+ if(!ready){
+ ready=true;requestAnimationFrame(frame)
+ if(location.protocol==='https:'&&'serviceWorker' in navigator)setTimeout(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}),2200)
+ }
+ if(i<11)prepare(i+1).catch(()=>{})
+}
+msg('','海风正在翻开画册…');go(0)
 </script></html>
-
-

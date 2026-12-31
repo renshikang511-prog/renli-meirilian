@@ -1,0 +1,287 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=robots content=noindex,nofollow><link rel="icon" href="data:,"><title>满船清梦，写着你的名字</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:radial-gradient(ellipse,#3b4158,#0c1121 75%);height:100vh;height:100dvh;display:grid;place-items:center;color:#fff5d8;font:16px 'Songti SC',SimSun,serif;overflow:hidden}
+main{height:100%;width:min(100vw,68dvh);overflow:hidden;position:relative;box-shadow:0 0 80px #05091e;touch-action:none;isolation:isolate;container-type:inline-size}
+canvas,#bg,#veil{position:absolute;inset:0;width:100%;height:100%}
+#bg{transition:filter 1s;pointer-events:none}canvas{touch-action:none}
+#veil{z-index:1;background:linear-gradient(#080c2175,transparent 28%,transparent 73%,#060c24cd);pointer-events:none}
+header{position:absolute;inset:max(15px,env(safe-area-inset-top)) 5% auto;display:flex;justify-content:space-between;align-items:center}
+button{font:inherit;color:inherit;background:#12193296;border:1px solid #ffeac77a;border-radius:40px;min-height:44px;padding:10px 19px;cursor:pointer;letter-spacing:.08em;backdrop-filter:blur(8px)}
+button:active{transform:scale(.95)}header button{font-size:14px;padding:8px 14px}#sound{font:21px Georgia;padding:0;width:44px}
+#story,#footer,#title{position:absolute;width:100%;text-align:center;pointer-events:none;text-shadow:0 1px 3px #151528,0 2px 6px #14132b,0 0 15px #050820;white-space:pre-line}
+#story{top:12%;font-size:clamp(17px,4.7cqw,23px);letter-spacing:.06em;line-height:1.8}
+#title{top:9%;font-size:clamp(32px,10cqw,60px);font-family:STKaiti,KaiTi,serif;letter-spacing:.12em;line-height:1.3}
+small{display:block;font:14px Georgia;letter-spacing:.32em;margin-bottom:12px}
+#title p{font-size:55%;margin:5px 0;letter-spacing:.24em}
+#footer{bottom:max(4%,env(safe-area-inset-bottom));padding:0 3%;line-height:1.65}
+#hint{margin:0 auto 10px;letter-spacing:.06em;max-width:96%}
+#buttons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#buttons button{pointer-events:auto;min-width:26%;padding:10px 13px}#buttons button:first-child{background:linear-gradient(125deg,#fff4d8,#edc894);color:#422813;border:1px solid ivory;box-shadow:0 4px 22px #3e181751}
+#menu{position:absolute;inset:0;z-index:6;background:#0a1129ee;padding:10% 7%;overflow:auto;touch-action:pan-y;text-align:center}#grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}#grid button{font-size:14px;letter-spacing:0;padding:10px 2px;border-radius:12px}#grid .here{background:#ffdfa6;color:#201633}
+#flip{position:absolute;inset:0;pointer-events:none;transform-origin:left;backface-visibility:hidden}
+@keyframes turn{to{transform:perspective(1000px) rotateY(-150deg)}}
+@keyframes fade{from{opacity:0;translate:0 8px}}
+[hidden]{display:none!important}
+
+#photo{position:absolute;inset:0;z-index:4;perspective:980px;background:#27180f;animation:fade .38s}
+#photo img{width:100%;height:100%;display:block}
+#photo button{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;background:none;backdrop-filter:none;transform:none}
+#photo #audio2{inset:0 0 auto auto;width:17%;height:13%;min-height:0}
+#photo.mute #audio2:after{content:'';position:absolute;top:48%;left:24%;width:61%;height:3px;background:#fff3d3;transform:rotate(-45deg)}
+#back{position:absolute;left:15%;width:72%;height:43%;top:25%;display:grid;place-content:center;text-align:center;line-height:2.1;font-family:KaiTi,serif;font-size:4.3cqw;background:#fff1d7;color:#653827;box-shadow:0 6px 32px #35160089;transform:rotate(-10deg) rotateY(-180deg);backface-visibility:hidden;transition:transform .72s}
+#photo.turned #back{transform:rotate(-10deg) rotateY(0)}
+#photo.turned #turn:after{content:'收好合照';display:grid;place-items:center;position:absolute;inset:77.6% 12% auto;height:8.8%;color:#ffefce;font-size:7cqw;border-radius:99px;border:2px solid #ffedce;background:#302f43}
+#back b{font-size:7cqw;color:#d67b59;font-weight:400}
+#fx{z-index:2} header,#story,#footer,#title{z-index:3}#story{font-weight:500}#hint{font-size:15px;letter-spacing:.03em}#title{color:#fff4cc}#title p{letter-spacing:.3em} #world{transition:opacity .4s} #wander{margin-left:auto;margin-right:8px}#tips{display:none;pointer-events:none;position:absolute;bottom:6%;text-align:center;width:100%;font-size:14px;text-shadow:0 2px 4px #000;z-index:3}.viewing #tips{display:block;animation:vanish 5s forwards}.viewing :is(#story,#title,#footer,#sound,#chap){visibility:hidden}.viewing #veil{opacity:.12}@keyframes vanish{0%,63%{opacity:1}100%{opacity:0}}#story{padding:0 8px}
+</style>
+<main><canvas id="bg"></canvas><div id="veil"></div><canvas id="world" style="pointer-events:none"></canvas><canvas id="fx"></canvas>
+<header><button id="chap"></button><button id="wander" hidden>赏画</button><button id="sound" aria-label="音乐开关">♫</button></header>
+<div id="title"><small>2026　✧　2027</small>满船清梦<p>写着你的名字</p></div>
+<div id="tips">左右看风景　·　上滑走近　·　下滑退远</div><div id="story"></div><div id="footer"><div id="hint"></div><div id="buttons"></div></div>
+<div id="photo" hidden><img src="wallet.webp" alt="雪夜钱包里的合照"><div id="back"><b>♡</b>出门前数了数，<br>钥匙，手机，钱包……<br>好啦，乖乖也带上了。</div><button id="turn" aria-label="轻触翻面"></button><button id="audio2" aria-label="音乐开关"></button></div><div id="menu" hidden>✦　今晚的画册　✦<div id="grid"></div><button id="closeMenu">继续玩</button></div>
+<canvas id="flip" hidden></canvas></main><audio id="song" loop src="sea.mp3" preload="none"></audio>
+<script>
+let loaded=0
+function progress(){if(!window.gameStarted)document.getElementById('hint').textContent='正在铺开画布　'+Math.round(100*++loaded/(renderer?20:4))+'%'}
+if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+</script><script src="three.js"></script><script>
+const $=id=>document.getElementById(id),bg=$('bg'),fx=$('fx'),c=fx.getContext('2d'),song=$('song'),menu=$('menu'),book=$('flip'),sin=Math.sin,cos=Math.cos,tau=Math.PI*2,R=Math.random,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),near=(x,y,a,b,d=44)=>Math.hypot(x-a,y-b)<d
+const names='海边画室 海上日出 偷一场落日 海棠花未眠 人间小事 牵手大作战 影子的吻 月落鸣沙 寻找北极星 满船清梦 硬币落下之前 星落如雨'.split(' '),ids=[0,1,2,3,14,4,5,6,7,8,9,13]
+let k=0,n=0,U={},t=0,T=0,last=0,art=0,down=null,ready=false,muted=false,wait=[],sparks=[],stars=Array.from({length:420},()=>[R(),R(),R()]),imgs=[],saved=0
+try{saved=+localStorage.tide||0}catch{}
+song.volume=.42
+function music(){if(!muted)song.play().catch(()=>{})}
+$('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'×':'♫';muted?song.pause():music()}
+document.onvisibilitychange=()=>{if(document.hidden)song.pause();else if(k)music()}
+function later(fn,ms){wait.push(setTimeout(fn,ms))}
+function drawBG(a=art){
+ art=a;if(a===14&&tea.naturalWidth){bg.getContext("2d").drawImage(tea,0,0,800,1600);return}let im=imgs[a>>2];if(!im?.naturalWidth)return
+ let g=bg.getContext('2d'),w=im.width/2,h=im.height/2,cut=[0,4,5,12,14].includes(a)?0:Math.max(0,(w-h*fx.clientWidth/fx.clientHeight)*.36)
+ g.drawImage(im,(a%2)*w+3+cut,((a>>1)%2)*h+3,w-6-cut*2,h-6,0,0,800,1600)
+}
+for(let el of [fx,bg,book]){el.width=800;el.height=1600}c.scale(2,2)
+function msg(text,hint='',...ops){
+ $('story').textContent=text;$('hint').textContent=hint;$('buttons').replaceChildren()
+ for(let [label,fn] of ops){let b=document.createElement('button');b.textContent=label;b.onclick=()=>{music();fn()};$('buttons').append(b)}
+ for(let id of ['story','footer'])$(id).animate([{opacity:0},{opacity:1}],{duration:450})
+}
+function end(text,label='继续走',hint=''){U.done=true;msg(text,hint,[label,()=>go(k+1)])}
+function page(a){book.hidden=false;book.getContext('2d').drawImage(bg,0,0);drawBG(a);book.getAnimations().forEach(x=>x.cancel());let p=book.animate([{transform:'perspective(950px) rotateY(0)'},{transform:'perspective(950px) rotateY(-130deg)'}],{duration:850,easing:'ease-in-out'});p.onfinish=()=>book.hidden=true}
+$('chap').onclick=()=>{menu.hidden=false;$('grid').replaceChildren();names.forEach((v,i)=>{let b=document.createElement('button');b.textContent=String(i+1).padStart(2,'0')+'  '+v;b.className=i===k?'here':'';b.onclick=()=>{menu.hidden=true;music();go(i)};$('grid').append(b)})}
+$('closeMenu').onclick=()=>menu.hidden=true
+const colors=['#ffbd49','#fb7288','#84daff','#ba9dff'],drops=[[78,345],[164,242],[243,396],[326,284]],lamps=[[69,327],[190,398],[319,306]],dip=[[48,507],[96,448],[151,430],[204,386],[227,462],[315,435],[308,355],[223,208]],course=[[110,566],[245,523],[318,491],[211,466],[133,425],[238,380]]
+function go(i){
+ $('photo').hidden=true;wait.forEach(clearTimeout);wait=[];down=null;U={got:[],x:200,y:632,angle:0};n=0;sparks=[];k=i;T=t;bg.style.filter=''
+ if(k)try{saved=k;localStorage.tide=k}catch{}
+ $('title').hidden=k!==0;$('chap').textContent=k?String(k+1).padStart(2,'0')+' · '+names[k]:'☰  画册'
+ if(k===1&&!renderer)page(1);else{drawBG(ids[k]);bg.animate([{opacity:.25},{opacity:1}],{duration:680})}
+ switch(k){
+ case 0:msg('','给乖乖的跨年小礼物',['翻开画册',()=>go(1)],...((saved>0&&saved<12)?[['接着玩',()=>go(saved)]]:[]));break
+ case 1:bg.style.filter='grayscale(1) sepia(.4) brightness(.7)';msg('乖乖，你写的诗，\n今天我来配画。','轻点海浪，给大海染上晨光');break
+ case 2:bg.style.filter='saturate(.12)';msg('晚霞还差四笔。','轻点或拖动四颗颜料');break
+ case 3:msg('只恐夜深花睡去','把海棠枝下的三盏灯点亮');break
+ case 4:msg('雪下大了，进来暖一暖。','点点青瓷杯、围巾和钱包');break
+ case 5:hands();break
+ case 6:U.light=68;msg('你看，地上还有两个我们。','把灯拖到中间，让影子亲一下');break
+ case 7:U.x=83;U.y=211;msg('今晚，去月牙泉看月亮。','把月亮送到水面的光圈里');break
+ case 8:msg('星星这么多，你藏在哪儿呀？','从勺柄开始，依次点亮北斗七星');break
+ case 9:msg('醉后不知天在水\n满船清梦压星河','拖动小船，或轻点星星引航');break
+ case 10:msg('乖乖，这一回你来抛。','向上划，或者轻点硬币');break
+ case 11:msg('先挑一个地方，\n放今晚的第一朵烟花。','轻点不同位置，放满五朵');break
+ }
+}
+function hands(){msg(['猜猜我能忍多久不牵你的手？','哎呀，刚刚不算。','乖乖，你这是犯规呀！'][n],'哥哥的忍耐值　'+[100,52,8][n]+'%', ['牵住他',hold], [n===2?'再碰一下':'碰一下就跑',()=>{if(++n===3)hold();else hands()}])}
+function hold(){drawBG(12);burst(217,606,1);end('好耶，牵到了！\n这只手今天归我啦。','再走一会儿')}
+$('audio2').onclick=()=>{$('sound').click();$('photo').classList.toggle('mute',muted)}
+$('turn').onpointerdown=()=>{if(!$('photo').classList.contains('turned')){$('photo').classList.add('turned');$('turn').ariaLabel='收好合照'}else{$('photo').hidden=true;cafe(0,0)}}
+function cafe(x,y){
+ if(U.photo){drawBG(14);U.photo=false;if(U.got.length===3)end('走吧，雪刚好小了一点。','出门散步');else msg('','桌上还有小秘密，继续找找');return}
+ let j=y>540?2:x<195?0:1
+ if(!U.got.includes(j))U.got.push(j)
+ if(j===2){U.photo=true;$('photo').className=muted?'mute':'';$('turn').ariaLabel='轻触翻面';$('photo').hidden=false;return}
+ let v=j?'今天有好好戴哦。\n手嘛……还缺个人牵。':'你送的杯子就在手边。\n怎么喝口水也会想你呀。'
+ if(U.got.length===3)end(v,'出门散步');else msg(v,'再找找其他物件　'+U.got.length+' / 3')
+}
+function toss(){if(U.start!=null)return;U.start=t;msg('');later(()=>{drawBG(10);msg('','他低头了。现在呢？',['偷偷亲他',kiss],['先看硬币',()=>msg('','正面刻着一颗橙子，背面也是。',['还是亲他',kiss],['再抛一次',()=>go(10)])])},1550)}
+function kiss(){drawBG(11);burst(196,326,1);end('','一起看烟花','好吧，硬币到底是哪一面，我也没看清。')}
+
+function fire(x,y){burst(x,clamp(y,85,490),n%4,1);n++
+ if(n<5)msg('','再放 '+(5-n)+' 朵，点亮新年')
+ if(n===5)msg('准备好了吗？','也可以继续点夜空放烟花',['一起倒数',count])
+}
+function count(){U.count=true;let q=10;function tick(){if(q){msg('');U.num=q--;later(tick,1000)}else{U.num=0;U.year=true;U.since=t;for(let i=0;i<(renderer?9:22);i++)later(()=>burst(60+280*R(),110+R()*348,i%4,1),i*345+(renderer?3400:0))
+ later(()=>msg('乖乖，新年快乐！\n下次你看烟花，我偷偷看你。','点夜空，烟花还可以一直放。',['再看一遍',()=>go(11)],['回到开头',()=>{saved=11;go(0)}]),7400)}}tick()}
+function action(x,y,move=false){
+ if(U.done||k===1||!tray.hidden)return
+ switch(k){
+ case 1: if(move)return
+ n++;bg.style.filter='saturate('+n/3+') brightness(' + (.67+n*.11)+')';burst(x,y,n)
+ if(n===3)end('我有所爱在淮津，\n一日不见兮我心矜矜。','一起等晚霞','这一页，画给写诗的你。')
+ else msg(n===1?'海之阔，日出金。':'海之阔，日出金。\n日之金，浪粼粼。','再点一下，让海面亮起来');break
+ case 2:case 3:{
+ let arr=k===2?drops:lamps,j=arr.findIndex(([a,b],i)=>near(x,y,a,b,54)&&!U.got.includes(i));if(j<0)return
+ U.got.push(j);burst(x,y,j);n++
+ if(k===2)bg.style.filter='saturate('+(.12+n*.25)+')'
+ if(n===arr.length)k===2?end('这片晚霞，分你一半。','等月亮升起来'):end('只恐夜深花睡去\n故烧高烛照红妆','去街上逛逛')
+ else msg(k===2?'把今天的颜色，留给明天。':'只恐夜深花睡去',(k===2?'收集晚霞':'点亮花灯')+'　'+n+' / '+arr.length)
+ break}
+ case 4:if(!move)cafe(...(x<130?[90,440]:x>290?[310,442]:[200,610]));break
+ case 5:if(near(x,y,223,625,88))hold();break
+ case 6:U.light=clamp(x,40,360);if(Math.abs(x-200)<28){U.light=200;burst(200,421,1);end('偷亲被发现啦。','带你去个地方')}break
+ case 7:U.x=x;U.y=y;if(near(x,y,168,576,65)){U.x=168;U.y=576;burst(168,576,0);end('青山一道同云雨\n明月何曾是两乡','抬头看星星')}break
+ case 8:if(near(x,y,...dip[n],47)){burst(...dip[n],2);n++;if(n===8)end('找到你啦。\n以后回家的方向，就认这颗星。','去划船');else msg(n===7?'顺着勺口，往远处看。':'',''+(n===7?'点亮北极星':'沿着星光连线　'+n+' / 7'))}break
+ case 9:if(move){U.x=x;U.y=clamp(y,355,690)}
+ if(near(x,y,...course[n],47)){[U.x,U.y]=course[n];burst(U.x,U.y,0);n++;if(n===6)end('船靠岸啦。\n有件事，我还差一点勇气。','上岸');else msg('满船清梦压星河','沿着星光前行　'+n+' / 6')}break
+ case 10:if(!move)toss();break
+ case 11:if(!move||t-(U.f||0)>.23){U.f=t;fire(x,y)}break
+ }}
+function pos(e){let b=fx.getBoundingClientRect();return [(e.clientX-b.left)/b.width*400,(e.clientY-b.top)/b.height*800]}
+fx.onpointerdown=e=>{e.preventDefault();if(!ready||!menu.hidden||!$('photo').hidden)return;music();fx.setPointerCapture(e.pointerId);down=pos(e);let [x,y]=down;if(k===0){if(y>486)go(1);return}if(k===10)return;action(x,y)}
+fx.onpointermove=e=>{if(!down)return;let [x,y]=pos(e);if(k===8)U.angle+=(x-down[0])*.012;if(k===10&&down[1]-y>35)toss();if([2,3,5,6,7,8,9,11].includes(k))action(x,y,true);down=[x,y]}
+fx.onpointerup=()=>{if(down&&k===10)toss();down=null};fx.onpointercancel=()=>down=null
+function burst(x,y,j,large=false){
+ let m=large?215:25;for(let i=0;i<m;i++){let a=tau*i/m,z=2*R()-1,r=Math.sqrt(1-z*z)*(large?70+R()*74:14+R()*36),dx=r*cos(a),dy=r*sin(a)
+ if(large&&j===1){dx=115*sin(a)**3;dy=-7*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))}
+ sparks.push({x,y,dx,dy,z,start:t+(large?.38:0),life:large?1.55+R()*.75:.9,col:i%4?colors[j]:'#fff8cf',large})}
+ if(large)sparks.push({rocket:true,x,y,start:t,life:.38})
+ if(sparks.length>2300)sparks.splice(0,300)
+}
+function dot(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,tau);c.fill()}
+function line(x,y,a,b,col,w=1){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke()}
+function halo(x,y,r,col='#ffdf8c'){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col+'ef');g.addColorStop(.35,col+'66');g.addColorStop(1,col+'00');dot(x,y,r,g)}
+function ring(x,y,r){c.strokeStyle='#fff5d6';c.lineWidth=1.2;c.beginPath();c.arc(x,y,r+3*sin(t*3),0,tau);c.stroke()}
+function star(x,y,r){halo(x,y,r*2);c.fillStyle='#fffad5';c.beginPath();for(let i=0;i<8;i++){let h=i%2?r*.21:r;c.lineTo(x+h*cos(i*tau/8),y+h*sin(i*tau/8))}c.fill()}
+function animateDust(){
+ let snow=k===5||k===6
+ c.save()
+ for(let [a,b,d] of stars.slice(0,k===8?420:snow?90:40)){
+ let x=a*400,y=b*800,r=1.9*d+.5
+ if(k===8){let az=a*tau+U.angle+t*.026,z=cos(az)*.85*d,q=1/(1.18-z);x=200+sin(az)*420*q;y=340+(y-400)*q;r*=q*.75}
+ else{x+=sin(t*.6+b*20)*15;y=(y+800+t*(snow?32:-8)*(1+d))%800}
+ c.globalAlpha=.5+.39*sin(a*180+t*2);dot(x,y,r,snow?'white':'#ffefbc')}
+ c.restore()
+}
+function particles(){
+ c.save();c.globalCompositeOperation='lighter';sparks=sparks.filter(p=>t-p.start<p.life)
+ for(let p of sparks){let u=(t-p.start)/p.life;if(u<0)continue
+ if(p.rocket){let y=631+(p.y-631)*u;line(p.x,y,p.x,y+40,'#ffc880',2);halo(p.x,y,11);continue}
+ let f=1-(1-u)**3,scale=1/(1-p.z*.21*f),x=p.x+f*p.dx*scale,y=p.y+f*p.dy*scale+u*u*(p.large?94:40)
+ c.globalAlpha=(1-u)*(.82+.17*sin(u*62+p.dx));line(x,y,x-p.dx*.14*(1-u),y-p.dy*.14*(1-u)-u*10,p.col,1.6*scale);dot(x,y,1.4*scale,p.col)
+ if(p.large){c.globalAlpha*=.33;line(x,618+u*34,x+sin(u*56)*6,619+u*34,p.col)}}
+ c.restore()
+}
+function shadow(m){
+ let a=Math.abs(U.light-200)/140,h=m?405:423
+ c.save();c.translate(m?310:90,820);c.transform(1,0,(m?1:-1)*(.18-.22*a),1,0,0)
+ c.fillStyle='#171b36f5';c.beginPath();c.moveTo(-66,0);c.quadraticCurveTo(-78,-308,-20,-334);c.lineTo(14,-334);c.quadraticCurveTo(90,-310,72,0);c.fill()
+ c.translate(0,-820+h);c.scale(m?-1:1,1)
+ c.beginPath();c.ellipse(0,0,38,49,-.18,0,tau);c.lineTo(46,7);c.lineTo(33,18);c.lineTo(23,91);c.lineTo(-29,90);if(!m)c.quadraticCurveTo(-85,176,-42,0);c.fill();c.restore()
+}
+function coin(){
+ let u=U.start==null?0:clamp((t-U.start)/1.54,0,1),y=535-390*4*u*(1-u)+sin(t*2)*4
+ c.save();c.translate(200+28*u,y);halo(0,0,93)
+ let a=(U.start==null?.32*sin(t):u*28.27),z=cos(a)
+ c.rotate(.21);c.scale(1+u*.25,1+u*.25)
+ for(let i=8;i>=0;i--){c.beginPath();c.ellipse(0,i*sin(a),51,Math.max(.6,51*Math.abs(z)),0,0,tau);c.fillStyle=i%2?'#91501d':'#d39138';c.fill()}
+ c.scale(1,Math.abs(z));let g=c.createLinearGradient(-36,-35,36,40);['#f0a440','#fff6ac','#f2b551','#ffe38a'].forEach((v,i)=>g.addColorStop(i/3,v));dot(0,0,50,g);c.strokeStyle='#a9662a';c.lineWidth=2;c.beginPath();c.arc(0,0,44,0,tau);c.stroke();c.fillStyle='#ab6528';c.font='40px Georgia';c.textAlign='center';c.fillText(z>0?'✦':'♥',0,14);c.restore()
+}
+function frame(now){
+ requestAnimationFrame(frame);if(!menu.hidden){last=now;return}t+=Math.min(.08,(now-last)/1000);last=now
+ c.clearRect(0,0,400,800);animateDust()
+ if(k===0)star(221,640,9+sin(t*3)*3)
+ if(k===1)for(let i=0;i<20*n;i++){let x=125+sin(i*25)*i*1.2;line(x,421+i*4,x+9,421+i*4,'rgba(255,240,181,'+(.45+.4*sin(t*3+i))+')',2)}
+ if(k===2)drops.forEach(([x,y],j)=>{if(U.got.includes(j))return;y+=6*sin(t*2+j);halo(x,y,42,colors[j]);dot(x,y,21,colors[j]);ring(x,y,24);dot(x-7,y-8,5,'#ffffffbf')})
+ if(k===3)lamps.forEach(([x,y],j)=>{x+=5*sin(t+j);line(x-4,0,x,y-25,'#bf9166',1.6);dot(x,y,24,'#16233f91');ring(x,y,24);if(U.got.includes(j)){halo(x,y,92);dot(x,y,10,'#fff7cb')}else star(x,y,10)})
+ if(k===4&&!U.photo)[[82,435],[275,445],[196,615]].forEach(([x,y],i)=>{if(!U.got.includes(i))star(x,y,12+sin(t*3+i)*4)})
+ if(k===5&&tray.hidden&&!U.done)star(224,620,9+sin(4*t)*3)
+ if(k===6){shadow(false);shadow(true);halo(U.light,235,110);dot(U.light,235,23,'#fff1aa');ring(200,235,30);if(U.done)star(200,409,14)}
+ if(k===7){halo(U.x,U.y,90);dot(U.x,U.y,33,'#fff5cf');if(!U.done)ring(168,576,39);else {halo(168,572,120);dot(168,166,32,'#fff5da')}}
+ if(k===8)dip.forEach(([x,y],i)=>{if(i&&i<=n)line(...dip[i-1],x,y,'#f7ebc1aa',1.6);star(x,y,i<n?12:i===n?16:5);if(i===n)ring(x,y,26)})
+ if(k===9){course.forEach(([x,y],i)=>{if(i>=n)star(x,y,i===n?15:6)});c.save();c.translate(U.x,U.y+sin(t*3)*3);c.rotate(.08*sin(t*2));halo(0,0,45);c.fillStyle='#fff4d2';c.fill(new Path2D('M-43 -6 L-24 13 L24 13 L43 -6 L0 1 Z M-18 -4 L0 -37 L19 -4 Z'));c.fillStyle='#dfaa73';c.fill(new Path2D('M0 -37 L0 -3 L19 -4 Z'));c.restore()}
+ if(k===10&&art===9)coin()
+ if(k===11&&(U.num||U.year)){c.save();c.textAlign='center';c.fillStyle='#fff3c5';c.shadowColor='#ffb253';c.shadowBlur=19;c.font='italic '+(U.num?107:70)+'px Georgia';c.fillText(U.num||'2027',200,321);c.restore()}
+ particles()
+}
+</script><script src="relief.js"></script><script src="world.js"></script><style>
+#tray{position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(79cqw,42dvh);aspect-ratio:3/4;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:3px;z-index:2;border:5px solid #f7deb0;background:#402740db;box-shadow:0 12px 35px #170826ab;animation:fade .45s;border-radius:10px;perspective:900px}
+.viewing #tray{visibility:hidden}
+#tray button{position:relative;min-height:0;min-width:0;padding:0;border-radius:4px;backdrop-filter:none;background-size:300% 400%;border:none;transition:transform .32s,box-shadow .3s;transform-style:preserve-3d}
+#tray .pick{transform:translateZ(44px) rotateZ(-4deg);outline:3px solid #fffada;z-index:2;box-shadow:0 10px 22px #24091999}
+#tray .set:after{content:'✦';position:absolute;top:4px;right:4px;font-size:13px;text-shadow:0 1px 4px #692304;color:ivory}
+#tray.cards{gap:9px;background:none;border:none;box-shadow:none;width:min(77cqw,40dvh)}
+#tray.cards button{background:none}
+.cards b,.cards span{position:absolute;inset:0;display:grid;place-items:center;backface-visibility:hidden;border-radius:10px;box-shadow:0 5px 10px #16163385;border:2px solid #ffe5ac}
+.cards b{font:normal 7cqw Georgia;background:radial-gradient(ellipse,#546297,#192749);outline:1px solid #fcd59c99;outline-offset:-6px}
+.cards span{transform:rotateY(180deg);background-size:cover;background-position:center;font-size:clamp(14px,4.5cqw,22px);color:white;font-weight:bold;text-shadow:0 1px 6px black;align-items:end;padding-bottom:10%}
+#tray .open{transform:rotateY(180deg)}
+#tray .paired{transform:rotateY(180deg) scale(.93);box-shadow:0 0 18px #ffd689;border-radius:12px}
+</style><section id="tray" hidden></section>
+<script>
+const tray=$('tray'),sceneURL=i=>window.offlineImages?.[i]||'p'+i+'.webp'
+const tea=new Image;tea.onload=()=>{if(k===4)drawBG(14)};tea.src=sceneURL(4)
+function tiles(fn){
+ tray.hidden=false
+ return Array.from({length:12},(_,i)=>{let el=document.createElement('button');el.onclick=()=>{music();fn(i)};tray.append(el);return el})
+}
+function dawn(){
+ const verses=['海之阔，日出金。','日之金，浪粼粼。','我有所爱在淮津，','一日不见兮我心矜矜。']
+ let a=[0,5,4,7,2,1,6,9,11,3,10,8],pick=-1,busy=false
+ const pieces=tiles(i=>{
+ if(busy||a[i]===i)return
+ if(pick<0||pick===i){pick=pick===i?-1:i;render();return}
+ const j=pick;pick=-1;[a[i],a[j]]=[a[j],a[i]];render()
+ for(let [x,y] of [[i,j],[j,i]])pieces[x].animate([{transform:'translate('+((y%3-x%3)*100)+'%,'+((Math.floor(y/3)-Math.floor(x/3))*100)+'%) translateZ(40px)'},{transform:'none'}],{duration:290,easing:'ease-out'})
+ if(a.every((v,j)=>v===j)){busy=true;burst(200,367,0);tray.animate([{opacity:1},{opacity:0}],{delay:400,duration:520,fill:'forwards'});later(()=>{tray.hidden=true;assemble()},950)}
+ })
+ function render(peek=false){
+ pieces.forEach((el,i)=>{let v=peek?i:a[i];el.style.backgroundImage='url("'+sceneURL(1)+'")';el.style.backgroundPosition=(v%3*50)+'% '+(Math.floor(v/3)*100/3)+'%';el.className=peek?'':v===i?'set':pick===i?'pick':'';el.ariaLabel='画片'+(v+1)})
+ $('hint').textContent=peek?'记住日出和船头的位置':(pick<0?'点两块画片交换，亮星的已归位':'再点一块交换位置')+'　'+a.filter((v,i)=>v===i).length+'/12'
+ }
+ msg('乖乖，你写的诗，\n今天我来配画。','',['看一眼原画',()=>{if(busy)return;busy=true;render(true);later(()=>{busy=false;render()},2100)}],['帮我拼一块',()=>{if(busy)return;pick=a.findIndex((v,i)=>v!==i);pieces[a.indexOf(pick)].click()}])
+ render()
+ function assemble(){
+ let j=0,order=[2,0,3,1],wrong=0
+ function choose(){
+ let ops=order.filter(i=>i>=j).map(i=>[verses[i],()=>{
+ if(i!==j){$('hint').textContent=++wrong>=2?'下一句是「'+verses[j]+'」':'这句还要等一等，再试试。';return}
+ j++;wrong=0;burst(200,420,0)
+ if(j===4){end(verses.join('\n'),'去收集晚霞','乖乖，这一页我画好啦。');return}
+ choose()}]);msg(verses.slice(0,j).join('\n')||'海风把你的诗吹乱了。','按顺序拼好四句诗　'+j+' / 4',...ops)
+ }
+ choose()
+ }
+}
+function winter(){
+ drawBG(5);tray.className='cards'
+ let deck=[0,1,2,3,4,5,0,1,2,3,4,5],pick=-1,count=0,busy=false
+ for(let i=11;i>0;i--){let j=Math.floor(R()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+ const words=['朝阳','落霞','海棠','青瓷','雪巷','星河'],artwork=[1,2,3,4,5,9]
+ function status(){return '翻出两张相同的画　'+count+' / 6'}
+ const cards=tiles(i=>{
+ let el=cards[i]
+ if(busy||el.className)return
+ el.className='open';el.ariaLabel=words[deck[i]]
+ if(pick<0){pick=i;return}
+ let other=cards[pick],hit=deck[i]===deck[pick];busy=true;pick=-1
+ later(()=>{
+ if(hit){el.className=other.className='paired';count++;$('story').textContent=['早起有点难，和你看日出就行。','晚霞这么好看，得赶紧喊你。','这枝海棠，给你留着。','你送的杯子，我放在了手边。','雪地里，脚印也要成双。','今晚，星星也有伴了。'][deck[i]]}
+ else{el.className=other.className='';el.ariaLabel=other.ariaLabel='翻牌'}
+ $('hint').textContent=status()
+ if(count===6){burst(200,400,1);later(()=>{tray.hidden=true;drawBG(4);hands()},1200)}else busy=false
+ },hit?380:950)
+ })
+ cards.forEach((el,i)=>{let v=deck[i];el.ariaLabel='翻牌';el.innerHTML='<b>❄</b><span>'+words[v]+'</span>';let s=el.lastChild;s.style.backgroundImage='linear-gradient(transparent 40%,#131331dc),url("'+sceneURL(artwork[v])+'")';if(v===3)s.style.backgroundPosition='left 60%'})
+ msg('下雪啦，帮它们找个伴吧。',status(),['偷看一眼',()=>{if(busy)return;busy=true;let list=cards.filter(e=>!e.className);list.forEach(e=>e.className='open');later(()=>{list.forEach(e=>e.className='');busy=false},1800)}])
+}
+const previousGo=go
+go=i=>{
+ tray.getAnimations().forEach(a=>a.cancel());tray.hidden=true;tray.replaceChildren();tray.className=''
+ previousGo(i)
+ if(i===1){bg.style.filter='';dawn()}
+ if(i===5)winter()
+}
+</script><script>msg('','海风正在翻开画册…');Promise.all([0,1,2,3].map(i=>new Promise((ok,no)=>{let im=imgs[i]=new Image;im.onload=()=>{progress();ok()};im.onerror=no;im.src=i+'.webp'}))).then(()=>window.paintReady).then(()=>{window.gameStarted=ready=true;go(0);requestAnimationFrame(frame)}).catch(()=>msg('画册没能打开','',['重新加载',()=>location.reload()]))
+</script></html>
+
+
